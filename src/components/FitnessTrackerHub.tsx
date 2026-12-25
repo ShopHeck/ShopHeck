@@ -5,12 +5,12 @@ import {
 } from 'lucide-react';
 import { format, parseISO, subDays } from 'date-fns';
 import { useApp } from '../context/AppContext';
+import { useRemoveWithUndo } from '../context/UndoContext';
 import { ZONE_COLORS, ZONE_LABELS } from '../hooks/useBluetoothHR';
 import { PACE_COLORS } from '../utils/designTokens';
 import { useHeartRate } from '../context/HeartRateContext';
 import type { HRVSource } from '../types';
 import { parseRmssdMs } from '../utils/validation';
-import ConfirmDialog from './shared/ConfirmDialog';
 
 // ─── Recovery score ───────────────────────────────────────────────────────
 
@@ -78,6 +78,7 @@ interface Props { onNavigate: (view: string) => void; }
 
 export default function FitnessTrackerHub({ onNavigate }: Props) {
   const { state, dispatch } = useApp();
+  const remove = useRemoveWithUndo();
   const { activeCamp, fitbitConfig, hrvEntries = [] } = state;
 
   // The app's single connection (see context/HeartRateContext). Zones are
@@ -98,7 +99,6 @@ export default function FitnessTrackerHub({ onNavigate }: Props) {
   // An HRV reading is a once-a-morning measurement that cannot be re-taken, and
   // the delete sits inside a scrolling list — a mis-tap used to destroy it with
   // no confirmation and no undo.
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   // Fitbit retired the Web API this screen used to connect to, so any stored
   // token is a dead credential. Drop it rather than keep it on the device.
@@ -406,7 +406,7 @@ export default function FitnessTrackerHub({ onNavigate }: Props) {
                   </p>
                 </div>
                 <button
-                  onClick={() => setDeleteConfirmId(entry.id)}
+                  onClick={() => remove({ type: 'DELETE_HRV', payload: entry.id }, 'HRV reading deleted')}
                   aria-label={`Delete HRV entry from ${format(parseISO(entry.date), 'MMM d')}`}
                   className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-[15px] p-[15px]"
                 >
@@ -416,17 +416,6 @@ export default function FitnessTrackerHub({ onNavigate }: Props) {
             ))}
           </div>
         </div>
-      )}
-
-      {deleteConfirmId && (
-        <ConfirmDialog
-          danger
-          title="Delete HRV Entry?"
-          message="This reading will be permanently deleted."
-          confirmLabel="Delete"
-          onConfirm={() => { dispatch({ type: 'DELETE_HRV', payload: deleteConfirmId }); setDeleteConfirmId(null); }}
-          onCancel={() => setDeleteConfirmId(null)}
-        />
       )}
     </div>
   );

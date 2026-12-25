@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, TrendingDown, Scale, AlertTriangle, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useRemoveWithUndo } from '../context/UndoContext';
 import { triggerHaptic, HAPTIC } from '../hooks/useHaptics';
 import { writeWeightToHealth } from '../utils/healthSync';
 import { maybeRequestReview } from '../utils/appReview';
@@ -17,7 +18,6 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from 'recharts';
-import ConfirmDialog from './shared/ConfirmDialog';
 import Modal from './shared/Modal';
 import ProGate from './shared/ProGate';
 import PaceStatusCard from './shared/PaceStatusCard';
@@ -50,12 +50,12 @@ function CustomTooltip({ active, payload, unit = 'lbs' }: CustomTooltipProps) {
 
 export default function WeightTracker() {
   const { state, dispatch } = useApp();
+  const remove = useRemoveWithUndo();
   const { activeCamp, weightEntries, currentUser } = state;
   const unit = useWeightUnit();
   /** Stored lbs → display number in the user's unit (chart/stat shorthand). */
   const d = (lbs: number) => toDisplayWeight(lbs, unit);
   const [showModal, setShowModal] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [weight, setWeight] = useState('');
   const [notes, setNotes] = useState('');
@@ -428,7 +428,7 @@ export default function WeightTracker() {
                     {hasCutTarget && <p className="text-xs text-gray-450 mt-1">{d(entry.weight - targetW).toFixed(1)} to go</p>}
                   </div>
                   <button
-                    onClick={() => setDeleteConfirmId(entry.id)}
+                    onClick={() => remove({ type: 'DELETE_WEIGHT', payload: entry.id }, 'Weigh-in deleted')}
                     aria-label={`Delete weigh-in: ${formatWeight(entry.weight, unit)} on ${format(parseISO(entry.date), 'MMM d')}`}
                     className="text-gray-450 hover:text-red-400 transition-colors -m-[15px] p-[15px]"
                   >
@@ -528,17 +528,6 @@ export default function WeightTracker() {
             </div>
           </div>
         </Modal>
-      )}
-
-      {deleteConfirmId && (
-        <ConfirmDialog
-          danger
-          title="Delete Weight Entry?"
-          message="This weight entry will be permanently deleted."
-          confirmLabel="Delete"
-          onConfirm={() => { dispatch({ type: 'DELETE_WEIGHT', payload: deleteConfirmId }); setDeleteConfirmId(null); }}
-          onCancel={() => setDeleteConfirmId(null)}
-        />
       )}
     </div>
   );

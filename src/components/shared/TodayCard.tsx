@@ -12,6 +12,7 @@ import GlassSurface from './GlassSurface';
 import { restCopy } from '../../utils/sessionVisuals';
 import FightReadinessGauge from './FightReadinessGauge';
 import TodaySessionRow from './TodaySessionRow';
+import { logPrefillForSession } from '../../utils/logPrefill';
 import type { LogPrefill } from '../../App';
 
 interface Props {
@@ -164,12 +165,7 @@ export default function TodayCard({
                           session={session}
                           done={!!completedSessions[key]}
                           logColor={accent}
-                          onLog={loggable ? () => onLog({
-                            sessionType: session.type === 'rest' ? 'recovery' : session.type,
-                            title: session.title,
-                            duration: session.duration,
-                            sessionKey: key,
-                          }) : undefined}
+                          onLog={loggable ? () => onLog(logPrefillForSession(session, key)) : undefined}
                         />
                       </div>
                     );

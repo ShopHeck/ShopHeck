@@ -61,6 +61,10 @@ export interface TrainingSession {
   duration: number;
   description: string;
   notes?: string;
+  /** Live rounds prescribed. Sparring only. */
+  rounds?: number;
+  /** Length of each of those rounds, in minutes. */
+  roundMinutes?: number;
 }
 
 export interface TrainingDay {
@@ -152,7 +156,6 @@ export interface FighterProfile {
   gym?: string;
   record?: string;
   avatar?: string;
-  coachId?: string; // fighter links to their coach's profile id
   createdAt: string;
   macroTargets?: MacroEntry;
   maxHR?: number;   // override for 220-age estimate

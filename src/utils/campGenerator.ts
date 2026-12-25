@@ -7,6 +7,7 @@ interface PhaseConfig {
   phase: Phase;
   focus: string;
   intensity: TrainingWeek['intensity'];
+  /** Live rounds for the whole WEEK, shared out by `splitSparringRounds`. */
   sparringRounds: number;
   conditioningLoad: number;
   strengthEmphasis?: CampFactorWeights['strengthEmphasis'];
@@ -58,7 +59,52 @@ function buildDay(dayOfWeek: number, label: string, sessions: TrainingSession[],
   return { dayOfWeek, label, sessions, isRestDay };
 }
 
-function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: string): TrainingDay[] {
+/**
+ * Shares a week's live rounds between Tuesday and Friday.
+ *
+ * The weekly goal has always quoted this number as the week's total, and the
+ * factor tuner scales it as one, but the schedule used to prescribe all of it
+ * on Tuesday and half again on Friday: "Complete 8 sparring rounds" sat above
+ * twelve. Below four rounds there is not enough to fill two sessions, which is
+ * where a 90-minute "1 round" Friday came from, so Tuesday takes them all.
+ */
+export function splitSparringRounds(weekTotal: number): { tuesday: number; friday: number } {
+  if (weekTotal < 4) return { tuesday: weekTotal, friday: 0 };
+  const friday = Math.max(2, Math.round(weekTotal * 0.4));
+  return { tuesday: weekTotal - friday, friday };
+}
+
+const SPAR_WARMUP_MIN = 20;
+const SPAR_TECHNICAL_MIN = 20;
+const SPAR_COOLDOWN_MIN = 10;
+
+/** A sparring session whose length follows from what is in it. */
+function sparringBlock(
+  title: string,
+  rounds: number,
+  roundMinutes: number,
+  intent: string,
+  guidance: string,
+): TrainingSession {
+  const live = rounds * roundMinutes + Math.max(0, rounds - 1);
+  const total = SPAR_WARMUP_MIN + SPAR_TECHNICAL_MIN + live + SPAR_COOLDOWN_MIN;
+  return {
+    type: 'sparring',
+    title,
+    duration: Math.round(total / 5) * 5,
+    rounds,
+    roundMinutes,
+    // `N×Mmin` is the form the round timer reads (see ROUND_SPEC).
+    description: `Warm-up (${SPAR_WARMUP_MIN}min) and technical partner drills (${SPAR_TECHNICAL_MIN}min), then ${rounds}×${roundMinutes}min ${intent} with 1min rest. ${guidance}`,
+  };
+}
+
+/** The camp's own round length, guarding against corrupt stored values. */
+function campRoundMinutes(camp: Pick<FightCamp, 'roundDuration'>): number {
+  return Number.isFinite(camp.roundDuration) && camp.roundDuration > 0 ? camp.roundDuration : 3;
+}
+
+function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: string, roundMinutes: number): TrainingDay[] {
   const {
     intensity,
     sparringRounds,
@@ -66,6 +112,7 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
     strengthEmphasis = 'normal',
   } = phase;
 
+  const spar = splitSparringRounds(sparringRounds);
   const highIntensity = intensity === 'High' || intensity === 'Very High';
   const isBKFC = sport === 'Bare Knuckle';
   const sportSkillLabel = isBKFC ? 'Bare Knuckle' : sport === 'MMA' ? 'MMA Technique' : sport === 'Boxing' ? 'Boxing' : sport;
@@ -98,8 +145,10 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
 
   const bkfcPadWorkDesc = 'Wrapped/gloved combination pad work at 2-min round pace with scheduled recovery. Counter-punching off head slips, short-range power mechanics and defensive movement. Quality and hand health come before volume.';
 
-  const bkfcSparringDesc = (rounds: number, isHard: boolean) =>
-    `${rounds} rounds of ${isHard ? 'higher-intensity controlled boxing sparring' : 'technical controlled boxing sparring'} under a qualified coach, with appropriate gloves, mouthguard and protective equipment. Work inside tactics and head movement without bare-knuckle head contact. ${isHard ? 'Cap intensity if defense, judgment or mechanics deteriorate.' : 'Prioritize positioning, defense and problem solving.'}`;
+  const bkfcSparringIntent = (isHard: boolean) =>
+    isHard ? 'higher-intensity controlled boxing sparring' : 'technical controlled boxing sparring';
+  const bkfcSparringGuidance = (isHard: boolean) =>
+    `Under a qualified coach, with appropriate gloves, mouthguard and protective equipment. Work inside tactics and head movement without bare-knuckle head contact. ${isHard ? 'Cap intensity if defense, judgment or mechanics deteriorate.' : 'Prioritize positioning, defense and problem solving.'}`;
 
   const bkfcStrengthDesc = 'Hand, wrist and forearm resilience: wrist stability, rice-bucket and grip work, plus controlled upper-body and rotational strength. Any knuckle-loading or impact progression must be coach-supervised and stopped for pain, numbness or swelling.';
 
@@ -135,15 +184,13 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
     ]),
 
     // Tuesday - Strength / Sparring
-    buildDay(2, 'Tuesday', sparringRounds > 0 ? [
-      {
-        type: 'sparring',
-        title: isBKFC ? 'Controlled Ruleset Sparring' : 'Sparring Session',
-        duration: 90,
-        description: isBKFC
-          ? bkfcSparringDesc(sparringRounds, intensity === 'Very High')
-          : `${sparringRounds} round${sparringRounds === 1 ? '' : 's'} of ${intensity === 'Very High' ? 'higher-intensity controlled' : 'controlled'} sparring. ${intensity === 'Very High' ? 'Fight-pace intent with coach-set limits.' : 'Focus on gameplan execution.'}`,
-      },
+    buildDay(2, 'Tuesday', spar.tuesday > 0 ? [
+      isBKFC
+        ? sparringBlock('Controlled Ruleset Sparring', spar.tuesday, roundMinutes,
+            bkfcSparringIntent(intensity === 'Very High'), bkfcSparringGuidance(intensity === 'Very High'))
+        : sparringBlock('Sparring Session', spar.tuesday, roundMinutes,
+            intensity === 'Very High' ? 'higher-intensity controlled sparring' : 'controlled sparring',
+            intensity === 'Very High' ? 'Fight-pace intent with coach-set limits.' : 'Focus on gameplan execution.'),
     ] : [
       {
         type: 'strength',
@@ -207,17 +254,13 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
     ]),
 
     // Friday - Sparring or Skill
-    buildDay(5, 'Friday', sparringRounds > 0 ? [
-      {
-        type: 'sparring',
-        title: isBKFC
-          ? 'Technical Ruleset Sparring'
-          : (isAdvanced ? 'Hard Sparring' : 'Technical Sparring'),
-        duration: 90,
-        description: isBKFC
-          ? bkfcSparringDesc(Math.ceil(sparringRounds / 2), isAdvanced)
-          : `${Math.ceil(sparringRounds / 2)} round${Math.ceil(sparringRounds / 2) === 1 ? '' : 's'}. ${isAdvanced ? 'Coach-controlled 80-90% intent with safety limits.' : 'Technical focus, 60-70% intensity. Problem solving.'}`,
-      },
+    buildDay(5, 'Friday', spar.friday > 0 ? [
+      isBKFC
+        ? sparringBlock('Technical Ruleset Sparring', spar.friday, roundMinutes,
+            bkfcSparringIntent(isAdvanced), bkfcSparringGuidance(isAdvanced))
+        : sparringBlock(isAdvanced ? 'Hard Sparring' : 'Technical Sparring', spar.friday, roundMinutes,
+            isAdvanced ? 'coach-controlled sparring at 80-90% intent' : 'technical sparring at 60-70% intensity',
+            isAdvanced ? 'Agree safety limits before you start.' : 'Problem solving over winning.'),
     ] : [
       {
         type: 'skill',
@@ -353,7 +396,7 @@ function getOffPhaseConfig(phase: OffPhase, goal: OffSeasonGoal): OffPhaseConfig
   return configs[phase];
 }
 
-function buildOffSeasonWeekSchedule(cfg: OffPhaseConfig, sport: string): TrainingDay[] {
+function buildOffSeasonWeekSchedule(cfg: OffPhaseConfig, sport: string, roundMinutes: number): TrainingDay[] {
   const { phase, hasSparringTue, hasSparringFri } = cfg;
   const isRecovery = phase === 'Active Recovery';
   const sportLabel = sport === 'MMA' ? 'MMA' : sport === 'Boxing' ? 'Boxing' : sport === 'Bare Knuckle' ? 'Bare Knuckle' : sport;
@@ -366,9 +409,6 @@ function buildOffSeasonWeekSchedule(cfg: OffPhaseConfig, sport: string): Trainin
   });
   const strengthSession = (title: string, duration: number, description: string): TrainingSession => ({
     type: 'strength', title, duration, description,
-  });
-  const sparringSession = (title: string, duration: number, description: string): TrainingSession => ({
-    type: 'sparring', title, duration, description,
   });
   const recoverySession = (title: string, duration: number, description: string): TrainingSession => ({
     type: 'recovery', title, duration, description,
@@ -393,7 +433,8 @@ function buildOffSeasonWeekSchedule(cfg: OffPhaseConfig, sport: string): Trainin
     buildDay(2, 'Tuesday', isRecovery ? [
       recoverySession('Active Recovery', 45, 'Light stretching, mobility work, foam rolling. Let the body adapt.'),
     ] : hasSparringTue ? [
-      sparringSession('Sparring Session', 90, `${phase === 'Performance' ? '6' : '4'} rounds of controlled sparring. Focus on clean technique and problem-solving. No ego.`),
+      sparringBlock('Sparring Session', phase === 'Performance' ? 6 : 4, roundMinutes,
+        'controlled sparring', 'Focus on clean technique and problem-solving. No ego.'),
     ] : [
       strengthSession('Strength & Power', 60, 'Compound lifts, plyometrics, functional power work. Olympic-style movements for combat athletes.'),
     ]),
@@ -424,7 +465,8 @@ function buildOffSeasonWeekSchedule(cfg: OffPhaseConfig, sport: string): Trainin
     buildDay(5, 'Friday', isRecovery ? [
       { type: 'rest', title: 'Rest Day', duration: 0, description: 'Full rest. Let your body recover completely.' },
     ] : hasSparringFri ? [
-      sparringSession('Technical Sparring', 90, '4 rounds at 60–70% intensity. Technical focus — execution over winning.'),
+      sparringBlock('Technical Sparring', 4, roundMinutes,
+        'technical sparring at 60–70% intensity', 'Execution over winning.'),
     ] : [
       strengthSession('Strength & Conditioning', 60, 'Strength training plus a short, controlled metabolic finisher. Stop before technique degrades.'),
     ]),
@@ -510,7 +552,7 @@ function generateOffSeasonSchedule(camp: FightCamp): TrainingWeek[] {
       focus: cfg.focus,
       intensity: cfg.intensity,
       weeklyGoals: buildOffSeasonWeekGoals(phase, goal),
-      days: buildOffSeasonWeekSchedule(cfg, sport),
+      days: buildOffSeasonWeekSchedule(cfg, sport, campRoundMinutes(camp)),
     });
   }
 
@@ -618,12 +660,12 @@ export function generateTrainingCamp(camp: FightCamp, weights?: CampFactorWeight
     } else if (phaseConfig.phase === 'Strength & Conditioning') {
       goals.push(
         isBKFC ? 'Complete coach-approved hand, wrist and forearm strength work' : 'Hit all strength targets',
-        `${phaseConfig.sparringRounds} rounds of ${isBKFC ? 'controlled ruleset ' : ''}sparring`,
+        `${phaseConfig.sparringRounds} round${phaseConfig.sparringRounds === 1 ? '' : 's'} of ${isBKFC ? 'controlled ruleset ' : ''}sparring`,
         'Track conditioning benchmarks',
       );
     } else if (phaseConfig.phase === 'Fight Specific') {
       goals.push(
-        `Complete ${phaseConfig.sparringRounds} ${isBKFC ? 'controlled ruleset ' : ''}sparring rounds`,
+        `Complete ${phaseConfig.sparringRounds} ${isBKFC ? 'controlled ruleset ' : ''}sparring round${phaseConfig.sparringRounds === 1 ? '' : 's'}`,
         isBKFC ? 'Refine head movement and close-range defense with protective equipment' : 'Refine fight gameplan',
         'Monitor weight daily',
       );
@@ -652,8 +694,8 @@ export function generateTrainingCamp(camp: FightCamp, weights?: CampFactorWeight
       weeklyGoals: goals,
       days: markFightDay(
         phaseConfig.phase === 'Taper'
-          ? lightenForTaper(buildWeekSchedule(phaseConfig, isAdvanced, sport))
-          : buildWeekSchedule(phaseConfig, isAdvanced, sport),
+          ? lightenForTaper(buildWeekSchedule(phaseConfig, isAdvanced, sport, campRoundMinutes(camp)))
+          : buildWeekSchedule(phaseConfig, isAdvanced, sport, campRoundMinutes(camp)),
         weekStart,
         camp.fightDate,
       ),

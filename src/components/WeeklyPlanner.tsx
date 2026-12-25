@@ -6,6 +6,7 @@ import { sessionKey as buildSessionKey, weekAdherence } from '../utils/adherence
 import { format, parseISO, addDays } from 'date-fns';
 import { triggerHaptic, HAPTIC } from '../hooks/useHaptics';
 import type { SessionType } from '../types';
+import { logPrefillForSession } from '../utils/logPrefill';
 import type { LogPrefill } from '../App';
 import { timerPrefillForSession, type TimerPrefill } from '../utils/timerSession';
 import DurationBadge from './shared/DurationBadge';
@@ -360,12 +361,7 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
                             {session.notes && <p className="text-xs text-gray-400 mt-1 italic">{session.notes}</p>}
                             <div className="mt-3 flex flex-wrap gap-2">
                               <button
-                                onClick={() => onLogSession({
-                                  sessionType: session.type === 'rest' ? 'recovery' : session.type,
-                                  title: session.title,
-                                  duration: session.duration,
-                                  sessionKey: key,
-                                })}
+                                onClick={() => onLogSession(logPrefillForSession(session, key))}
                                 className={`text-sm font-semibold min-h-[44px] bg-black/30 hover:bg-black/50 px-4 py-2.5 rounded-xl transition-all border ${
                                   isOffSeason
                                     ? 'text-teal-400 border-teal-700/50'
