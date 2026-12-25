@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { Scale, Activity, Flame, Zap, Timer, Droplets, HeartPulse, AlertCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { getDaysUntilFight } from '../utils/campGenerator';
 import { computeReadiness } from '../utils/readiness';
 import type { ReadinessBreakdownItem } from '../utils/readiness';
 import GlassSurface from './shared/GlassSurface';
@@ -116,7 +117,9 @@ export default function FightReadiness() {
   // statusColor is deliberately not read: the gauge derives its own color from
   // the score via the shared tier table, so the readiness engine and the design
   // system cannot disagree about what "On Track" looks like.
-  const { status, breakdown, insights, daysUntilFight } = result;
+  // The result's own day count is floored at 1 so its pace maths stays finite;
+  // the label uses the same count Home does, so fight day reads 0 on both.
+  const { status, breakdown, insights } = result;
 
   return (
     <div className="space-y-4 pb-6 pt-4">
@@ -129,7 +132,7 @@ export default function FightReadiness() {
         <FightReadinessGauge
           score={displayScore}
           statusLabel={status}
-          daysOut={daysUntilFight}
+          daysOut={getDaysUntilFight(state.activeCamp.fightDate)}
         />
       </GlassSurface>
 

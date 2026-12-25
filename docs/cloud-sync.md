@@ -66,7 +66,7 @@ device:
 | Slice | Why |
 |---|---|
 | `subscription` | Entitlement is server-authoritative — read from the Stripe/RevenueCat tables, never from client-synced state |
-| Fitbit OAuth tokens | Long-lived third-party credentials; the connect flow is per-device PKCE, so syncing them buys nothing and puts a reusable credential in our database |
+| Fitbit OAuth tokens | Never synced. The connection has been removed; the stripping stays for accounts that still hold a token on an old device |
 
 Everything else now travels. `campAdaptations`, `dismissedAdaptations` and
 `cornerSessions` are camp-scoped and ride along on `camps`

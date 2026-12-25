@@ -142,7 +142,7 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
         duration: 90,
         description: isBKFC
           ? bkfcSparringDesc(sparringRounds, intensity === 'Very High')
-          : `${sparringRounds} rounds of ${intensity === 'Very High' ? 'higher-intensity controlled' : 'controlled'} sparring. ${intensity === 'Very High' ? 'Fight-pace intent with coach-set limits.' : 'Focus on gameplan execution.'}`,
+          : `${sparringRounds} round${sparringRounds === 1 ? '' : 's'} of ${intensity === 'Very High' ? 'higher-intensity controlled' : 'controlled'} sparring. ${intensity === 'Very High' ? 'Fight-pace intent with coach-set limits.' : 'Focus on gameplan execution.'}`,
       },
     ] : [
       {
@@ -216,7 +216,7 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
         duration: 90,
         description: isBKFC
           ? bkfcSparringDesc(Math.ceil(sparringRounds / 2), isAdvanced)
-          : `${Math.ceil(sparringRounds / 2)} rounds. ${isAdvanced ? 'Coach-controlled 80-90% intent with safety limits.' : 'Technical focus, 60-70% intensity. Problem solving.'}`,
+          : `${Math.ceil(sparringRounds / 2)} round${Math.ceil(sparringRounds / 2) === 1 ? '' : 's'}. ${isAdvanced ? 'Coach-controlled 80-90% intent with safety limits.' : 'Technical focus, 60-70% intensity. Problem solving.'}`,
       },
     ] : [
       {
@@ -257,6 +257,52 @@ function buildWeekSchedule(phase: PhaseConfig, isAdvanced: boolean, sport: strin
   ];
 
   return days;
+}
+
+/**
+ * The taper keeps the shape of a normal week but sheds its load.
+ *
+ * The taper week's own goals say "Light drilling only" and "no contact", while
+ * the days beneath them used to be an ordinary week's: a 50-minute burpee
+ * circuit, 75 minutes of pads and 90 minutes of bag volume, two days out.
+ *
+ * Session COUNT and order are unchanged — ticks are keyed by position (see
+ * `sessionKey`), so adding or removing one would re-point existing ticks.
+ */
+function lightenForTaper(days: TrainingDay[]): TrainingDay[] {
+  const light: Partial<Record<TrainingSession['type'], Pick<TrainingSession, 'title' | 'duration' | 'description'>>> = {
+    conditioning: {
+      title: 'Light Conditioning',
+      duration: 25,
+      description: 'Easy 25min jog, bike or rope. Break a light sweat and stop while you still feel fresh.',
+    },
+    skill: {
+      title: 'Light Technical Work',
+      duration: 40,
+      description: 'Shadow boxing and light, wrapped/gloved pads. Sharp and short — speed and timing, no volume and no contact.',
+    },
+    strength: {
+      title: 'Activation & Mobility',
+      duration: 30,
+      description: 'Mobility plus a few fast, light, crisp movements. No heavy lifting and nothing that leaves you sore.',
+    },
+  };
+  return days.map(day => day.isRestDay ? day : {
+    ...day,
+    sessions: day.sessions.map(s => ({ ...s, ...light[s.type] })),
+  });
+}
+
+/** Clears the fight day, and everything after it, of training. */
+function markFightDay(days: TrainingDay[], weekStart: Date, fightDate: string | undefined): TrainingDay[] {
+  if (!fightDate) return days;
+  const fight = parseISO(fightDate);
+  return days.map(day => {
+    const date = addDays(weekStart, (day.dayOfWeek + 6) % 7); // Mon→0 … Sun→6
+    const past = differenceInCalendarDays(date, fight);
+    if (past < 0) return day;
+    return { ...day, sessions: [], isRestDay: true, marker: past === 0 ? 'fight-day' : 'post-fight' };
+  });
 }
 
 // ─── Off Season Schedule ──────────────────────────────────────────────────
@@ -518,6 +564,34 @@ function applyFactorWeightsToPhases(phases: PhaseConfig[], weights: CampFactorWe
   });
 }
 
+/**
+ * First day of a camp: the Monday that makes its LAST week the fight's week.
+ *
+ * Counting `campWeeks * 7` days back from the fight looks equivalent and is
+ * not. Weeks snap to the Monday on or before the start, so for any fight not on
+ * a Monday the final week ended the Sunday before — fight week was never on the
+ * plan, and the app re-showed the previous week, ticks included, in its place.
+ */
+export function campStartDate(fightDate: string, campWeeks: number): string {
+  const fightWeek = startOfWeek(parseISO(fightDate), { weekStartsOn: 1 });
+  return format(addDays(fightWeek, -(campWeeks - 1) * 7), 'yyyy-MM-dd');
+}
+
+/**
+ * Weeks the schedule actually has.
+ *
+ * Equal to `campWeeks`, except for camps created before `campStartDate`, whose
+ * stored start leaves fight week off the end. Those gain one week rather than
+ * having their start moved: ticks and logs are keyed by week number, so moving
+ * the start would re-file work the fighter has already done.
+ */
+export function campWeekCount(camp: Pick<FightCamp, 'campWeeks' | 'startDate' | 'fightDate' | 'isOffSeason'>): number {
+  if (camp.isOffSeason || !camp.fightDate) return camp.campWeeks;
+  const start = startOfWeek(parseISO(camp.startDate), { weekStartsOn: 1 });
+  const weeksToFight = Math.floor(differenceInCalendarDays(parseISO(camp.fightDate), start) / 7) + 1;
+  return weeksToFight > camp.campWeeks ? camp.campWeeks + 1 : camp.campWeeks;
+}
+
 export function generateTrainingCamp(camp: FightCamp, weights?: CampFactorWeights): TrainingWeek[] {
   if (camp.isOffSeason) return generateOffSeasonSchedule(camp);
 
@@ -527,7 +601,8 @@ export function generateTrainingCamp(camp: FightCamp, weights?: CampFactorWeight
   if (weights) phaseConfigs = applyFactorWeightsToPhases(phaseConfigs, weights);
   const weeks: TrainingWeek[] = [];
 
-  for (let i = 0; i < campWeeks; i++) {
+  const weekCount = campWeekCount(camp);
+  for (let i = 0; i < weekCount; i++) {
     const phaseConfig = phaseConfigs[i] || phaseConfigs[phaseConfigs.length - 1];
     const weekStart = startOfWeek(addDays(parseISO(startDate), i * 7), { weekStartsOn: 1 });
     const weekEnd = addDays(weekStart, 6);
@@ -575,7 +650,13 @@ export function generateTrainingCamp(camp: FightCamp, weights?: CampFactorWeight
       focus: phaseConfig.focus,
       intensity: phaseConfig.intensity,
       weeklyGoals: goals,
-      days: buildWeekSchedule(phaseConfig, isAdvanced, sport),
+      days: markFightDay(
+        phaseConfig.phase === 'Taper'
+          ? lightenForTaper(buildWeekSchedule(phaseConfig, isAdvanced, sport))
+          : buildWeekSchedule(phaseConfig, isAdvanced, sport),
+        weekStart,
+        camp.fightDate,
+      ),
     });
   }
 
@@ -594,7 +675,7 @@ export function getWeekNumberForDate(camp: FightCamp, date: Date): number {
   const start = startOfWeek(parseISO(camp.startDate), { weekStartsOn: 1 });
   const diffDays = differenceInCalendarDays(date, start);
   const diffWeeks = Math.floor(diffDays / 7);
-  return Math.max(1, Math.min(diffWeeks + 1, camp.campWeeks));
+  return Math.max(1, Math.min(diffWeeks + 1, campWeekCount(camp)));
 }
 
 export function getCurrentWeekNumber(camp: FightCamp): number {
@@ -602,7 +683,11 @@ export function getCurrentWeekNumber(camp: FightCamp): number {
 }
 
 export function getCampProgress(camp: FightCamp, now: Date = new Date()): number {
-  const total = camp.campWeeks * 7;
+  // Measured to the fight itself where there is one, so fight day reads 100%
+  // whichever weekday it lands on.
+  const total = camp.fightDate && !camp.isOffSeason
+    ? differenceInCalendarDays(parseISO(camp.fightDate), parseISO(camp.startDate))
+    : camp.campWeeks * 7;
   if (total <= 0) return 0; // guard campWeeks === 0 → 0/0 → NaN% width
   // Anchor on the actual start date rather than the Monday-aligned planner week.
   const start = parseISO(camp.startDate);

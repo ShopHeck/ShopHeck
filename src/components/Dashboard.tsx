@@ -1,7 +1,7 @@
 import { ChevronRight, MessageSquare, History, Swords, Trophy } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { useApp } from '../context/AppContext';
-import { getDaysUntilFight, getCurrentWeekNumber, getCampProgress } from '../utils/campGenerator';
+import { campWeekCount, getDaysUntilFight, getCurrentWeekNumber, getCampProgress } from '../utils/campGenerator';
 import { activeCornerSession } from '../utils/cornerMode';
 import { fightCta } from '../utils/fightDayCta';
 import AdaptationCard from './AdaptationCard';
@@ -72,7 +72,7 @@ export default function Dashboard({ onNavigate, onShowFightBreakdown, onStartTim
           roundMinutes={activeCamp.roundDuration}
           weightClass={activeCamp.weightClass}
           currentWeek={getCurrentWeekNumber(activeCamp)}
-          totalWeeks={activeCamp.campWeeks}
+          totalWeeks={campWeekCount(activeCamp)}
           progressPct={getCampProgress(activeCamp)}
           state={activeCamp.fightDate ? 'populated' : 'empty'}
         />

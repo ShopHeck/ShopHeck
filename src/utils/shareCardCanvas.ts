@@ -1113,7 +1113,9 @@ export function sessionHeadline(log: SessionSeed): string {
 
 function sessionFacts(log: WorkoutLog, camp: FightCamp, c: Palette): CardFacts {
   const dayNum = campDay(camp, log.date);
-  const totalDays = camp.campWeeks * 7;
+  const totalDays = camp.fightDate
+    ? Math.max(1, differenceInCalendarDays(parseISO(camp.fightDate), parseISO(camp.startDate)) + 1)
+    : camp.campWeeks * 7;
   const daysToFight = camp.fightDate
     ? Math.max(0, differenceInCalendarDays(parseISO(camp.fightDate), new Date()))
     : 0;

@@ -22,7 +22,8 @@ import CoachConnect from './CoachConnect';
 import ConnectionDiagnostics from './shared/ConnectionDiagnostics';
 import { supabaseConfigError } from '../lib/supabase';
 import type { Sport, WeightClass, ExperienceLevel, FightCamp } from '../types';
-import { format, addDays, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { campStartDate } from '../utils/campGenerator';
 import Modal from './shared/Modal';
 import ConfirmDialog from './shared/ConfirmDialog';
 
@@ -232,7 +233,12 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
     }
     setCampWeightError('');
     const campWeeks = editingCamp.campWeeks;
-    const startDate = format(addDays(parseISO(cFightDate), -(campWeeks * 7)), 'yyyy-MM-dd');
+    // Only a moved fight moves the start. Ticks and logs are keyed by week
+    // number, so recomputing it on every save would re-file a camp's history
+    // when all the fighter changed was the opponent.
+    const startDate = cFightDate === editingCamp.fightDate
+      ? editingCamp.startDate
+      : campStartDate(cFightDate, campWeeks);
     dispatch({
       type: 'UPDATE_CAMP',
       payload: {
@@ -296,7 +302,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
               setPGym(currentUser?.gym ?? '');
               setPRecord(currentUser?.record ?? '');
             }}
-            className="flex items-center gap-1.5 text-brand-500 text-xs font-semibold hover:text-brand-400 transition-colors"
+            className="tap-target flex items-center gap-1.5 text-brand-500 text-xs font-semibold hover:text-brand-400 transition-colors"
           >
             <Edit3 size={13} /> Edit
           </button>
@@ -331,7 +337,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Fight Camps ({camps.length})</p>
             <button
               onClick={onNewCamp}
-              className="flex items-center gap-1.5 text-brand-500 text-xs font-semibold hover:text-brand-400 transition-colors"
+              className="tap-target flex items-center gap-1.5 text-brand-500 text-xs font-semibold hover:text-brand-400 transition-colors"
             >
               <Plus size={13} /> New Camp
             </button>
@@ -348,7 +354,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
                 const isActive = activeCamp?.id === camp.id;
                 const stats = campStats(camp);
                 const daysOut = camp.fightDate
-                  ? Math.ceil((new Date(camp.fightDate).getTime() - Date.now()) / 86400000)
+                  ? differenceInCalendarDays(parseISO(camp.fightDate), new Date())
                   : 0;
                 const isPast = camp.fightDate ? daysOut < 0 : false;
 
@@ -376,7 +382,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
                           {camp.weightClass} · {camp.rounds}R · {camp.campWeeks}wk camp
                           {camp.opponent && <span> · vs {camp.opponent}</span>}
                         </p>
-                        {!isPast && (
+                        {camp.fightDate && !isPast && (
                           <p className={`text-xs font-medium mt-0.5 ${daysOut < 14 ? 'text-red-400' : daysOut < 28 ? 'text-yellow-400' : 'text-brand-400'}`}>
                             {daysOut > 0 ? `${daysOut} days out` : 'Fight day!'}
                           </p>
@@ -387,14 +393,14 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
                         <button
                           onClick={() => openEditCamp(camp)}
                           aria-label={`Edit camp: ${camp.weightClass}${camp.opponent ? ` vs ${camp.opponent}` : ''}`}
-                          className="p-2 text-gray-400 hover:text-white transition-colors"
+                          className="p-[14px] -my-1.5 text-gray-400 hover:text-white transition-colors"
                         >
                           <Edit3 size={15} />
                         </button>
                         <button
                           onClick={() => setConfirmDeleteCamp(camp.id)}
                           aria-label={`Delete camp: ${camp.weightClass}${camp.opponent ? ` vs ${camp.opponent}` : ''}`}
-                          className="p-2 text-gray-450 hover:text-red-400 transition-colors"
+                          className="p-[14px] -my-1.5 text-gray-450 hover:text-red-400 transition-colors"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -435,7 +441,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
       )}
 
       {/* My Coach — fighters only */}
-      {currentUser?.role === 'fighter' && (
+      {currentUser?.role === 'fighter' && (coaches.length > 0 || (!authUser && authConfigured)) && (
         <div className="mx-4">
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">My Coach</p>
@@ -449,11 +455,19 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
             )}
           </div>
           {coaches.length === 0 ? (
-            <div className="card text-center py-6">
-              <Users size={24} className="text-gray-450 mx-auto mb-2" />
-              <p className="text-sm text-gray-400">No coaches in the system yet</p>
-              <p className="text-xs text-gray-450 mt-1">A coach needs to create a profile on this device first</p>
-            </div>
+            /* Coaches link by invite code between accounts; once signed in,
+               CoachConnect below takes over and this section steps aside. It
+               used to say a coach had to "create a profile on this device",
+               which described the old shared-phone flow and sent fighters
+               looking for something that would never appear. */
+              <button onClick={() => setShowAuth(true)} className="card w-full flex items-center gap-3 text-left">
+                <Users size={20} className="text-gray-400 flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-white">Sign in to connect your coach</p>
+                  <p className="text-xs text-gray-400 mt-0.5">They&apos;ll see your training, weight and readiness.</p>
+                </div>
+                <ChevronRight size={16} className="text-gray-450 flex-shrink-0" />
+              </button>
           ) : (
             <div className="space-y-2">
               {coaches.map(coach => {
@@ -992,7 +1006,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
             Terms of Use (EULA)
           </a>
         </div>
-        <p className="text-xs text-gray-700">Fight Camp v1.0 · Built for fighters</p>
+        <p className="text-xs text-gray-450">Fight Camp v1.0 · Built for fighters</p>
       </div>
 
       {/* Edit Profile Modal */}
@@ -1156,7 +1170,7 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
             </div>
             <div className="bg-dark-600 rounded-xl p-3 border border-dark-400">
               <p className="text-xs text-gray-400">
-                Camp length stays at <span className="text-white font-medium">{editingCamp.campWeeks} weeks</span>. Start date will be recalculated from the fight date.
+                Camp length stays at <span className="text-white font-medium">{editingCamp.campWeeks} weeks</span>. Moving the fight date moves the whole plan with it.
               </p>
             </div>
           </div>

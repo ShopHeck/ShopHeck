@@ -1,3 +1,4 @@
+import { addDays, format, parseISO } from 'date-fns';
 import type { AppState, TrainingWeek } from '../types';
 import { generateTrainingCamp } from './campGenerator';
 
@@ -92,13 +93,46 @@ export function weekAdherence(
   return score(completedSessions, weekSessionKeys(campId, week));
 }
 
-/** Adherence across an entire schedule. */
+export interface AdherenceWindow {
+  /** Evaluation moment. Unticked sessions from this day on are not yet due. */
+  asOf?: Date;
+  /** ISO timestamp the camp was created. Earlier unticked sessions were never due. */
+  since?: string;
+}
+
+/**
+ * Adherence across an entire schedule.
+ *
+ * Pass a window to measure only what has come due. Without one, a fighter who
+ * has done everything asked of them reads 25% two weeks into an eight-week
+ * camp, because the six weeks that have not happened yet count as missed. The
+ * same goes for a short-notice camp, whose first weeks are already in the past
+ * on the day it is created.
+ *
+ * A ticked session always counts, whenever it was scheduled.
+ */
 export function scheduleAdherence(
   completedSessions: Record<string, boolean>,
   campId: string,
   schedule: TrainingWeek[],
+  window: AdherenceWindow = {},
 ): Adherence {
-  return score(completedSessions, schedule.flatMap(week => weekSessionKeys(campId, week)));
+  const until = window.asOf ? format(window.asOf, 'yyyy-MM-dd') : null;
+  const from = window.since ? format(new Date(window.since), 'yyyy-MM-dd') : null;
+  const keys = schedule.flatMap(week => {
+    const monday = parseISO(week.startDate);
+    return week.days.flatMap(day => {
+      if (day.isRestDay) return [];
+      const date = until || from
+        ? format(addDays(monday, (day.dayOfWeek + 6) % 7), 'yyyy-MM-dd')
+        : '';
+      const due = (!until || date < until) && (!from || date >= from);
+      return day.sessions
+        .map((_, index) => sessionKey(campId, week.weekNumber, day.dayOfWeek, index))
+        .filter(key => due || completedSessions[key]);
+    });
+  });
+  return score(completedSessions, keys);
 }
 
 /** Per-week adherence across a whole schedule, for the progress charts. */
@@ -122,7 +156,7 @@ export function weeklyAdherenceSeries(
  * and inputs the reducer uses — so the rebuilt weeks are the ones the fighter
  * was ticking against.
  */
-export function campAdherence(state: AppState, campId: string): Adherence {
+export function campAdherence(state: AppState, campId: string, now: Date = new Date()): Adherence {
   const camp = state.camps.find(c => c.id === campId);
   if (!camp) return { done: 0, planned: 0, pct: null };
 
@@ -130,5 +164,11 @@ export function campAdherence(state: AppState, campId: string): Adherence {
     ? state.trainingSchedule
     : generateTrainingCamp(camp, state.currentUser?.factorWeights);
 
-  return scheduleAdherence(state.completedSessions ?? {}, campId, schedule);
+  // Camps that predate `campStartDate` gain a fight week the fighter was never
+  // shown at the time; counting it would lower the score of finished camps.
+  const scored = schedule.filter(week => week.weekNumber <= camp.campWeeks);
+  return scheduleAdherence(state.completedSessions ?? {}, campId, scored, {
+    asOf: now,
+    since: camp.createdAt,
+  });
 }

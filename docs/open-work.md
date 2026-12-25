@@ -73,8 +73,9 @@ Optional smoke after those two:
 - Watch commands carry `sessionId` + `seq` + `createdAt`; phone drops stale /
   wrong-session queued commands (`WatchBridgePlugin`, `src/utils/watchCommand.ts`).
 - Sentry `beforeSend` scrubs tokens/health fields (`src/utils/sentryScrub.ts`).
-- Fitbit bearer tokens persist outside the main account blob; optional
-  `VITE_FITBIT_REDIRECT_URI` for stable OAuth redirects.
+- The Fitbit connection is gone: Fitbit retired the Web API it used. HRV from a
+  Fitbit is logged by hand or arrives through Apple Health; stored tokens are
+  cleared the next time the Devices screen opens.
 - Today dashboard prioritizes countdown → readiness → start session; timer glove
   mode + larger planner CTAs; focus-visible rings; OffSeasonDashboard lazy-loaded.
 - Native Apple Health **read** import (one-tap on device) plus cut-rate safety

@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { CHART_SERIES, resolveToken } from '../utils/designTokens';
 import { format, parseISO } from 'date-fns';
 import { getDaysUntilFight, getCampProgress } from '../utils/campGenerator';
-import { weeklyAdherenceSeries } from '../utils/adherence';
+import { scheduleAdherence, weeklyAdherenceSeries } from '../utils/adherence';
 import { APP_SHARE_CTA, buildShareMessage } from '../utils/shareLink';
 import {
   LineChart,
@@ -202,7 +202,7 @@ export default function ProgressCharts() {
   // Weekly volume chart
   const weeklyVolume = (() => {
     const byWeek: Record<number, { week: number; sessions: number; minutes: number; sparringRounds: number; rpe: number; count: number }> = {};
-    for (let i = 1; i <= activeCamp.campWeeks; i++) {
+    for (let i = 1; i <= trainingSchedule.length; i++) {
       byWeek[i] = { week: i, sessions: 0, minutes: 0, sparringRounds: 0, rpe: 0, count: 0 };
     }
     campWorkouts.forEach(l => {
@@ -270,9 +270,11 @@ export default function ProgressCharts() {
     ? (campWorkouts.reduce((s, l) => s + l.rpe, 0) / campWorkouts.length).toFixed(1)
     : '–';
 
-  const allDone = weeklyAdherence.reduce((s, w) => s + w.done, 0);
-  const allTotal = weeklyAdherence.reduce((s, w) => s + w.total, 0);
-  const overallAdherence = allTotal > 0 ? Math.round((allDone / allTotal) * 100) : 0;
+  const { done: allDone, planned: allTotal, pct } = scheduleAdherence(
+    completedSessions, activeCamp.id, trainingSchedule,
+    { asOf: new Date(), since: activeCamp.createdAt },
+  );
+  const overallAdherence = pct ?? 0;
 
   function handleShare() {
     shareStats({

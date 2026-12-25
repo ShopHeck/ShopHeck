@@ -88,7 +88,10 @@ function scoreOne(snap: TeamFighterSnapshot, now: Date): TeamOverviewRow {
   // The same pure generator the reducer uses, so the coach scores against the
   // exact weeks the fighter has been ticking.
   const schedule = generateTrainingCamp(camp);
-  const adherence = scheduleAdherence(snap.completedSessions, camp.id, schedule);
+  const adherence = scheduleAdherence(snap.completedSessions, camp.id, schedule, {
+    asOf: now,
+    since: camp.createdAt,
+  });
 
   const sessionsLast7 = snap.workoutDates.filter(d => {
     const diff = differenceInCalendarDays(now, parseISO(d));

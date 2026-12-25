@@ -1,3 +1,4 @@
+import { format, parseISO } from 'date-fns';
 import type { OffSeasonGoal } from '../../types';
 
 /**
@@ -85,9 +86,9 @@ export function planSummaryRows(input: PlanSummaryInput): SummaryRow[] {
   if (fightDate) {
     rows.push({
       label: 'Fight Date',
-      value: new Date(fightDate).toLocaleDateString('en-US', {
-        month: 'long', day: 'numeric', year: 'numeric',
-      }),
+      // parseISO, not `new Date`: the latter reads a bare date as UTC midnight,
+      // which is the evening before for anyone west of Greenwich.
+      value: format(parseISO(fightDate), 'MMMM d, yyyy'),
     });
   }
   if (weightClass) rows.push({ label: 'Weight Class', value: weightClass });

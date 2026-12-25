@@ -1,8 +1,11 @@
-import { addDays, differenceInDays, parseISO, subDays } from 'date-fns';
+import { addDays, differenceInCalendarDays, differenceInDays, parseISO, subDays } from 'date-fns';
 import type { AppState, CampFactorWeights, TrainingWeek } from '../types';
 import { DEFAULT_FACTOR_WEIGHTS } from '../types';
 import { formatWeightDelta } from './units';
 import { getWeekNumberForDate } from './campGenerator';
+import { sparringSessionDates } from './sparringSessions';
+import { evaluateCutSafety } from './cutSafety';
+import { computeCutProjection } from './weightCut';
 import { latestComparableTrend } from './conditioningMetrics';
 import { readinessColor } from './designTokens';
 import { compareHRVToBaseline, HRV_SUPPRESSED_PCT, type HRVBaselineComparison } from './hrvBaseline';
@@ -146,13 +149,15 @@ export function computeReadiness(state: AppState, asOf: Date = new Date()): Read
   const fightDate = activeCamp.fightDate
     ? parseISO(activeCamp.fightDate)
     : addDays(campStart, activeCamp.campWeeks * 7);
-  const daysUntilFight = Math.max(1, differenceInDays(fightDate, now));
+  const daysUntilFight = Math.max(1, differenceInCalendarDays(fightDate, now));
   const daysIntoCamp = Math.max(0, differenceInDays(now, campStart));
   const totalCampDays = Math.max(1, differenceInDays(fightDate, campStart));
   const campProgress = Math.min(1, daysIntoCamp / totalCampDays);
 
   const currentWeekNumber = getWeekNumberForDate(activeCamp, now);
-  const currentWeek = trainingSchedule[currentWeekNumber - 1];
+  // Clamped: a hand-off between app versions can leave a stored schedule a week
+  // shorter than the camp, and the last week's phase still beats no phase.
+  const currentWeek = trainingSchedule[Math.min(currentWeekNumber, trainingSchedule.length) - 1];
   const phase: ReadinessResult['phase'] = currentWeek?.phase ?? 'Unscheduled';
   const sparringPrescribed = currentWeek
     ? currentWeek.days.some(day => day.sessions.some(session => session.type === 'sparring'))
@@ -212,10 +217,22 @@ export function computeReadiness(state: AppState, asOf: Date = new Date()): Read
     else if (pace <= 1.2) { weightRatio = 0.2;  weightDetail = `${formatWeightDelta(lbsToGo, unit)} to go — very difficult`; }
     else                  { weightRatio = 0.05; weightDetail = `${formatWeightDelta(lbsToGo, unit)} to go — critical`; }
   }
+  const cutSafety = evaluateCutSafety(computeCutProjection(activeCamp, campWeights, now));
+  if (cutSafety.level === 'extreme') {
+    weightDetail = `${formatWeightDelta(lbsToGo, unit)} to go — losing weight too fast`;
+  }
   const weightScore = scale(weightRatio, w.weightCut);
 
   // ── 2. Training Volume (max = w.trainingVolume) ──────────────────────────
-  const expectedSessions = Math.round(campProgress * activeCamp.campWeeks * 4.5);
+  // Only the part of the camp the fighter has been here for. A short-notice camp
+  // starts weeks before it is created, and without this its first screen told
+  // the fighter they were already dozens of sessions behind.
+  const progressAtCreation = Math.min(1, Math.max(
+    0, differenceInDays(parseISO(activeCamp.createdAt), campStart) / totalCampDays,
+  ));
+  const expectedSessions = Math.round(
+    Math.max(0, campProgress - progressAtCreation) * activeCamp.campWeeks * 4.5,
+  );
   const totalLogged = campWorkouts.length;
   const gap = Math.max(0, expectedSessions - totalLogged);
   const volumeRatio = expectedSessions > 0 ? Math.min(1, totalLogged / expectedSessions) : 0.5;
@@ -248,12 +265,12 @@ export function computeReadiness(state: AppState, asOf: Date = new Date()): Read
   const qualityScore = scale(qualityRatio, w.sessionQuality);
 
   // ── 4. Sparring (max = w.sparring) ───────────────────────────────────────
-  const sortedSpar = [...campSparring].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-  );
-  const lastSpar = sortedSpar[0];
+  // Counted from both logs — see `sparringSessionDates`. Rounds only exist on a
+  // sparring log, so they are left out of the detail when none are recorded.
+  const sparDates = sparringSessionDates(campWorkouts, campSparring).sort();
+  const lastSpar = sparDates[sparDates.length - 1];
   const daysSinceSpar = lastSpar
-    ? Math.max(0, differenceInDays(now, parseISO(lastSpar.date)))
+    ? Math.max(0, differenceInDays(now, parseISO(lastSpar)))
     : 999;
   const totalSparRounds = campSparring.reduce((sum, log) => sum + log.rounds, 0);
 
@@ -262,14 +279,14 @@ export function computeReadiness(state: AppState, asOf: Date = new Date()): Read
   if (!sparringPrescribed) {
     sparRatio = 1;
     sparDetail = `No sparring prescribed during ${phase}`;
-  } else if (campSparring.length === 0) {
+  } else if (sparDates.length === 0) {
     sparRatio = 0.25;
     sparDetail = `Sparring is prescribed in ${phase}, but none is logged`;
   } else {
-    const baseRatio = Math.min(0.75, campSparring.length * 0.15);
+    const baseRatio = Math.min(0.75, sparDates.length * 0.15);
     const recencyBonus = daysSinceSpar <= 7 ? 0.25 : daysSinceSpar <= 14 ? 0.1 : daysSinceSpar > 21 ? -0.15 : 0;
     sparRatio = Math.max(0, Math.min(1, baseRatio + recencyBonus));
-    sparDetail = `${campSparring.length} session${campSparring.length > 1 ? 's' : ''} · ${totalSparRounds} rounds · last ${daysSinceSpar}d ago`;
+    sparDetail = `${sparDates.length} session${sparDates.length > 1 ? 's' : ''}${totalSparRounds > 0 ? ` · ${totalSparRounds} rounds` : ''} · last ${daysSinceSpar}d ago`;
   }
   const sparScore = scale(sparRatio, w.sparring);
 
@@ -388,6 +405,10 @@ export function computeReadiness(state: AppState, asOf: Date = new Date()): Read
 
   // ── Insights (flag weakest areas) ────────────────────────────────────────
   const insights: string[] = [];
+  // Safety outranks the weakest-area ranking. The score asks how close the
+  // fighter is to weight, so losing it dangerously fast scores WELL — Home could
+  // say "Fight Ready" over a cut the Weight screen was calling unsafe.
+  if (cutSafety.level === 'extreme') insights.push(cutSafety.message);
   const byRatio = [...breakdown].sort((a, b) => ratioOf(a) - ratioOf(b));
   for (const item of byRatio.slice(0, 3)) {
     if (ratioOf(item) >= 0.75) continue;

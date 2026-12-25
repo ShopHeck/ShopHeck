@@ -330,7 +330,7 @@ export default function NutritionTracker() {
               <button
                 key={oz}
                 onClick={() => addWater(oz)}
-                className="flex-1 py-1.5 rounded-lg bg-dark-600 border border-dark-400 text-xs text-gray-300 hover:border-brand-600 hover:text-white transition-all font-semibold"
+                className="flex-1 min-h-[44px] rounded-lg bg-dark-600 border border-dark-400 text-xs text-gray-300 hover:border-brand-600 hover:text-white transition-all font-semibold"
               >
                 +{oz}oz
               </button>
@@ -366,7 +366,7 @@ export default function NutritionTracker() {
                       onClick={() => setMeal(meal, rating)}
                       aria-pressed={current === rating}
                       aria-label={`${MEAL_LABELS[meal]}: ${rating}`}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all active:scale-95 ${
+                      className={`px-3 min-h-[40px] rounded-lg text-xs font-semibold border transition-all active:scale-95 ${
                         current === rating ? MEAL_COLORS[rating] : MEAL_IDLE[rating]
                       }`}
                     >
@@ -387,7 +387,7 @@ export default function NutritionTracker() {
             <Flame size={14} className="text-brand-400" />
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Macros</p>
           </div>
-          <button onClick={openTargetEditor} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-300 transition-colors">
+          <button onClick={openTargetEditor} className="tap-target flex items-center gap-1 text-xs text-gray-400 hover:text-gray-300 transition-colors">
             <Settings2 size={12} />
             {currentUser?.macroTargets ? 'Edit Targets' : 'Set Targets'}
           </button>
@@ -422,7 +422,7 @@ export default function NutritionTracker() {
           </div>
           <button
             onClick={() => openMealEditor()}
-            className="flex items-center gap-1 text-xs text-brand-400 hover:text-brand-300 font-semibold transition-colors"
+            className="tap-target flex items-center gap-1 text-xs text-brand-400 hover:text-brand-300 font-semibold transition-colors"
           >
             <Plus size={12} />
             Add meal
@@ -603,7 +603,7 @@ export default function NutritionTracker() {
                     key={slot}
                     onClick={() => setMealSlotInput(slot)}
                     aria-pressed={mealSlotInput === slot}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-all ${
+                    className={`px-3 py-2.5 rounded-full text-xs font-semibold border transition-all ${
                       mealSlotInput === slot
                         ? 'bg-brand-600 border-brand-500 text-white'
                         : 'bg-dark-600 border-dark-400 text-gray-400 hover:border-dark-300'

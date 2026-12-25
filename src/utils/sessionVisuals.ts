@@ -1,7 +1,7 @@
 import { Flame, Target, Zap, Activity, Clock, Star } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SESSION_COLORS } from './designTokens';
-import type { SessionType } from '../types';
+import type { SessionType, TrainingDay } from '../types';
 
 export { SESSION_COLORS };
 
@@ -33,3 +33,14 @@ export const SESSION_LABELS: Record<SessionType, string> = {
   recovery: 'Recovery',
   rest: 'Rest',
 };
+
+/** Copy for a day with no training, shared by the planner and the Today card. */
+export function restCopy(marker?: TrainingDay['marker']): { emoji: string; title: string; body: string } {
+  if (marker === 'fight-day') {
+    return { emoji: '🥊', title: 'Fight Day', body: 'No training today. Trust the camp, eat what you know, and warm up on your own schedule.' };
+  }
+  if (marker === 'post-fight') {
+    return { emoji: '🧘', title: 'Recover', body: 'The fight is done. Rest, hydrate, and get checked out before you train again.' };
+  }
+  return { emoji: '🧘', title: 'Rest Day', body: 'Recovery is training too. Sleep well, eat well.' };
+}

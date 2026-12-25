@@ -3,6 +3,7 @@ import { Heart, Upload, Download, CheckCircle, AlertCircle, ChevronDown, X, Smar
 import { Capacitor } from '@capacitor/core';
 import { useApp } from '../context/AppContext';
 import { addDays, format, parseISO } from 'date-fns';
+import { getWeekNumberForDate } from '../utils/campGenerator';
 import type { WeightEntry, WorkoutLog, SessionType } from '../types';
 import { formatWeight } from '../utils/units';
 import { previewNativeHealthImport } from '../utils/healthSync';
@@ -39,14 +40,6 @@ function parseDate(appleDate: string): string {
   // Apple Health date: "2024-01-15 08:30:00 -0500"
   // We just need YYYY-MM-DD
   return appleDate.slice(0, 10);
-}
-
-function getWeekNumForDate(dateStr: string, campStart: string, campWeeks: number): number {
-  const start = new Date(campStart).getTime();
-  const date = new Date(dateStr).getTime();
-  const diffDays = Math.floor((date - start) / (1000 * 60 * 60 * 24));
-  const week = Math.ceil((diffDays + 1) / 7);
-  return Math.max(1, Math.min(campWeeks, week));
 }
 
 function parseHealthXML(xmlText: string): { weights: ParsedWeight[]; workouts: ParsedWorkout[] } {
@@ -153,7 +146,6 @@ export default function AppleHealthSync() {
         return;
       }
       const campId = activeCamp.id;
-      const campWeeks = activeCamp.campWeeks;
       const weights = res.weights.map(w => ({
         campId,
         date: w.date,
@@ -161,7 +153,7 @@ export default function AppleHealthSync() {
         notes: w.notes,
       }));
       const workouts = res.workouts.map(w => {
-        const weekNumber = getWeekNumForDate(w.date, campStart, campWeeks);
+        const weekNumber = getWeekNumberForDate(activeCamp, parseISO(w.date));
         return {
           campId,
           date: w.date,
@@ -230,7 +222,7 @@ export default function AppleHealthSync() {
         const campWorkouts = workouts
           .filter(w => w.date >= campStart && w.date <= campEnd)
           .map(w => {
-            const weekNumber = getWeekNumForDate(w.date, campStart, campWeeks);
+            const weekNumber = getWeekNumberForDate(activeCamp, parseISO(w.date));
             const dayLabel = format(parseISO(w.date), 'EEEE');
             return {
               campId,

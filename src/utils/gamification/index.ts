@@ -7,6 +7,7 @@ import type {
   WeeklyChallenge,
 } from '../../types';
 import { computeBelt, BELT_LABELS, BELT_ORDER } from './belts';
+import { getWeekNumberForDate } from '../campGenerator';
 import { computeStreak } from './streak';
 import { evaluateAchievements, getAchievementDef } from './achievements';
 import { rotateChallenges, recomputeChallengeProgress, getWeekKey } from './challenges';
@@ -160,7 +161,10 @@ export function applyGamificationUpdates(state: AppState, _triggeredBy: string):
   // 4. Challenges (rotate if week changed; recompute progress)
   const weekKey = getWeekKey(now);
   const seed = state.currentUser?.id ?? 'anon';
-  const rotated = rotateChallenges(weekKey, prev.challenges, seed);
+  const planWeek = state.activeCamp
+    ? state.trainingSchedule[getWeekNumberForDate(state.activeCamp, now) - 1]
+    : undefined;
+  const rotated = rotateChallenges(weekKey, prev.challenges, seed, planWeek);
   const { challenges, newlyCompleted } = recomputeChallengeProgress(rotated, state, weekKey);
 
   // 5. XP from newly completed challenges

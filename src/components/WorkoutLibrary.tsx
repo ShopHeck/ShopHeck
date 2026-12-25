@@ -38,7 +38,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`flex-shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+      className={`flex-shrink-0 flex items-center gap-1 px-3 min-h-[40px] rounded-xl text-xs font-semibold border transition-all ${
         active ? 'bg-brand-600 border-brand-500 text-white' : 'bg-dark-700 border-dark-500 text-gray-400 hover:border-dark-300'
       }`}
     >
@@ -240,7 +240,7 @@ export default function WorkoutLibrary({ onLogSession }: Props) {
             key={d}
             onClick={() => setDifficulty(d)}
             aria-pressed={difficulty === d}
-            className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+            className={`flex-shrink-0 px-3 min-h-[40px] rounded-xl text-xs font-semibold border transition-all ${
               difficulty === d ? '' : 'bg-surface-1 border-surface-2 text-gray-400 hover:border-surface-3'
             }`}
             style={difficulty === d ? difficultyChipStyle(d) : undefined}

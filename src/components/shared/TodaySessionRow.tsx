@@ -74,7 +74,7 @@ export default function TodaySessionRow({ session, done, logColor, onLog, bare }
             <button
               onClick={onLog}
               aria-label={`Log ${session.title}`}
-              className="text-xs font-semibold flex-shrink-0 -m-2 p-2"
+              className="text-xs font-semibold flex-shrink-0 -my-1.5 -mr-2 min-w-[44px] min-h-[44px]"
               style={{ color: logColor }}
             >
               Log
