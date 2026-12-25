@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Droplets, Minus, Trash2, UtensilsCrossed, Flame, Settings2, Plus, Pencil } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useRemoveWithUndo } from '../context/UndoContext';
 import { todayISO } from '../utils/dates';
 import { format, parseISO, subDays, differenceInDays } from 'date-fns';
 import type { NutritionLog, MacroEntry, MealEntry } from '../types';
@@ -68,6 +69,7 @@ function MacroBar({ label, actual, target, color }: {
 
 export default function NutritionTracker() {
   const { state, dispatch } = useApp();
+  const remove = useRemoveWithUndo();
   const { activeCamp, nutritionLogs, currentUser, weightEntries } = state;
 
   const [selectedDate, setSelectedDate] = useState(todayISO());
@@ -77,7 +79,6 @@ export default function NutritionTracker() {
   const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
   const [mealSlotInput, setMealSlotInput] = useState<LoggedMealSlot>('Lunch');
   const [mealNameInput, setMealNameInput] = useState('');
-  const [deleteMealId, setDeleteMealId] = useState<string | null>(null);
   const [showTargetEditor, setShowTargetEditor] = useState(false);
   const [macroInput, setMacroInput] = useState<MacroEntry>({ calories: 0, protein: 0, carbs: 0, fat: 0 });
   const [targetInput, setTargetInput] = useState<MacroEntry>({ calories: 2000, protein: 150, carbs: 200, fat: 65 });
@@ -202,11 +203,10 @@ export default function NutritionTracker() {
   }
 
   function removeMeal(entryId: string) {
-    dispatch({
+    remove({
       type: 'DELETE_MEAL_ENTRY',
       payload: { campId: activeCamp!.id, date: selectedDate, entryId },
-    });
-    setDeleteMealId(null);
+    }, 'Meal deleted');
   }
 
   function openTargetEditor() {
@@ -459,7 +459,7 @@ export default function NutritionTracker() {
                         <Pencil size={13} />
                       </button>
                       <button
-                        onClick={() => setDeleteMealId(meal.id)}
+                        onClick={() => removeMeal(meal.id)}
                         aria-label={`Delete ${meal.mealSlot}`}
                         className="text-gray-450 hover:text-red-400 transition-colors p-2"
                       >
@@ -717,17 +717,6 @@ export default function NutritionTracker() {
             ))}
           </div>
         </Modal>
-      )}
-
-      {deleteMealId && (
-        <ConfirmDialog
-          danger
-          title="Delete This Meal?"
-          message="This meal will be removed from the day. Water, notes and your other meals are unaffected."
-          confirmLabel="Delete"
-          onConfirm={() => removeMeal(deleteMealId)}
-          onCancel={() => setDeleteMealId(null)}
-        />
       )}
 
       {deleteConfirmId && (

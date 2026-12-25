@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect, useState, useCallback } from 'react';
-import type { AppState, FightCamp, FighterProfile, WorkoutLog, SparringLog, ConditioningTest, WeightEntry, GamePlan, MealEntry, CoachNote, SubscriptionState, HRVEntry, FitbitConfig, FightResult, CampFactorWeights, DashboardPrefs, AiAnalysisKind, CampAdaptation, CornerRound, CornerSession, LibrarySessionEntry, LibraryResult } from '../types';
+import type { AppState, FightCamp, FighterProfile, WorkoutLog, ConditioningTest, WeightEntry, GamePlan, MealEntry, CoachNote, SubscriptionState, HRVEntry, FitbitConfig, FightResult, CampFactorWeights, DashboardPrefs, AiAnalysisKind, CampAdaptation, CornerRound, CornerSession, LibrarySessionEntry, LibraryResult } from '../types';
 import { processStripeReturn, saveSubscription, checkNativeSubscription, identifyNativeSubscriber, isCompEmail, COMP_SUBSCRIPTION, DEFAULT_SUBSCRIPTION } from '../utils/subscription';
 import {
   loadState,
@@ -10,7 +10,8 @@ import {
   createProfile,
   createCamp,
   addWorkoutLog,
-  addSparringLog,
+  addSparringSession,
+  type SparringSessionInput,
   addConditioningTest,
   addWeightEntry,
   deleteWorkoutLog,
@@ -31,7 +32,6 @@ import {
   type NutritionDayPatch,
   addCoachNote,
   deleteCoachNote,
-  linkCoach,
   addHRVEntry,
   upsertHRVEntry,
   deleteHRVEntry,
@@ -58,6 +58,7 @@ import {
   consumeCornerSession,
   discardCornerSession,
 } from '../utils/storage';
+import { restoreEntries, type RemovedEntries } from '../utils/undo';
 import { buildSchedule } from '../utils/adaptiveCamp';
 import { applyGamificationUpdates, dismissCelebration } from '../utils/gamification';
 import { useAuth } from './AuthContext';
@@ -81,7 +82,7 @@ export type Action =
   | { type: 'DELETE_CAMP'; payload: string }
   | { type: 'SET_ACTIVE_CAMP'; payload: string }
   | { type: 'LOG_WORKOUT'; payload: Omit<WorkoutLog, 'id' | 'createdAt'> }
-  | { type: 'LOG_SPARRING'; payload: Omit<SparringLog, 'id' | 'createdAt'> }
+  | { type: 'LOG_SPARRING'; payload: SparringSessionInput }
   | { type: 'LOG_CONDITIONING'; payload: Omit<ConditioningTest, 'id' | 'createdAt'> }
   | { type: 'LOG_WEIGHT'; payload: Omit<WeightEntry, 'id' | 'createdAt'> }
   | { type: 'DELETE_WORKOUT'; payload: string }
@@ -99,7 +100,6 @@ export type Action =
   | { type: 'DELETE_MEAL_ENTRY'; payload: { campId: string; date: string; entryId: string } }
   | { type: 'ADD_COACH_NOTE'; payload: Omit<CoachNote, 'id' | 'createdAt'> }
   | { type: 'DELETE_COACH_NOTE'; payload: string }
-  | { type: 'LINK_COACH'; payload: string | null }
   | { type: 'SET_SUBSCRIPTION'; payload: SubscriptionState }
   | { type: 'LOG_HRV'; payload: Omit<HRVEntry, 'id' | 'createdAt'> }
   | { type: 'UPSERT_HRV'; payload: Omit<HRVEntry, 'id' | 'createdAt'> }
@@ -128,6 +128,7 @@ export type Action =
   | { type: 'CLEAR_LIBRARY_QUEUE'; payload: string }
   | { type: 'LOG_LIBRARY_RESULT'; payload: Omit<LibraryResult, 'id' | 'createdAt'> }
   | { type: 'DELETE_LIBRARY_RESULT'; payload: string }
+  | { type: 'RESTORE_ENTRIES'; payload: RemovedEntries }
   | { type: 'RESET' };
 
 /** Actions whose payloads can shift streaks/belts/achievements/PRs/challenges. */
@@ -140,6 +141,7 @@ const GAMIFICATION_TRIGGERS = new Set([
   'UPDATE_FIGHT_RESULT',
   'DELETE_FIGHT_RESULT',
   'DELETE_CAMP',
+  'RESTORE_ENTRIES',
 ]);
 
 function baseReducer(state: AppState, action: Action): AppState {
@@ -198,7 +200,7 @@ function baseReducer(state: AppState, action: Action): AppState {
       return addWorkoutLog(state, action.payload);
 
     case 'LOG_SPARRING':
-      return addSparringLog(state, action.payload);
+      return addSparringSession(state, action.payload);
 
     case 'LOG_CONDITIONING':
       return addConditioningTest(state, action.payload);
@@ -259,9 +261,6 @@ function baseReducer(state: AppState, action: Action): AppState {
 
     case 'DELETE_COACH_NOTE':
       return deleteCoachNote(state, action.payload);
-
-    case 'LINK_COACH':
-      return linkCoach(state, action.payload);
 
     case 'SET_SUBSCRIPTION':
       return { ...state, subscription: action.payload };
@@ -354,6 +353,9 @@ function baseReducer(state: AppState, action: Action): AppState {
 
     case 'DISCARD_CORNER_SESSION':
       return discardCornerSession(state, action.payload);
+
+    case 'RESTORE_ENTRIES':
+      return restoreEntries(state, action.payload);
 
     case 'RESET':
       // The wipe itself runs in `dispatch` below, not here — see runCommands.

@@ -146,8 +146,8 @@ export interface ContentSource {
   author: string;
   reviewedBy?: string;
   version: string;
-  /** YYYY-MM-DD */
-  reviewedAt: string;
+  /** YYYY-MM-DD a coach last reviewed it. Absent until one has. */
+  reviewedAt?: string;
 }
 
 export interface LibraryItemBase {

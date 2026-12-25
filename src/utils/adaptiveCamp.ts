@@ -257,6 +257,8 @@ function adaptSession(session: TrainingSession, kind: AdaptationKind): TrainingS
       // The TYPE changes but the slot does not — the week keeps its shape, so
       // the fighter's existing ticks for this day stay valid.
       type: 'recovery',
+      rounds: undefined,
+      roundMinutes: undefined,
       title: session.type === 'sparring' ? 'Technical Drilling (was sparring)' : 'Active Recovery (was conditioning)',
       duration: roundDuration(session.duration * 0.6),
       description: session.type === 'sparring'
@@ -271,8 +273,15 @@ function adaptSession(session: TrainingSession, kind: AdaptationKind): TrainingS
     return { ...session, duration: roundDuration(session.duration * 0.75) };
   }
 
+  // A shorter sparring session has to mean fewer live rounds, not the same
+  // rounds in less time. Intensify above deliberately adds none.
+  const rounds = session.rounds !== undefined ? Math.max(1, Math.round(session.rounds * 0.7)) : undefined;
   return {
     ...session,
+    ...(rounds !== undefined ? {
+      rounds,
+      description: session.description.replace(/\d+×(?=\d+min)/, `${rounds}×`),
+    } : {}),
     duration: roundDuration(session.duration * (isHard ? 0.7 : 0.85)),
     notes: [session.notes, 'Deloaded: same session, lighter. Leave two reps in reserve.']
       .filter(Boolean).join(' '),

@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Plus, Dumbbell, Trash2, Clock, Zap, Activity, Share2, Flame } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useRemoveWithUndo } from '../context/UndoContext';
 import { getWeekNumberForDate } from '../utils/campGenerator';
 import { format, parseISO } from 'date-fns';
-import ConfirmDialog from './shared/ConfirmDialog';
 import Modal from './shared/Modal';
 import ShareCard from './ShareCard';
 import type { SessionType, WorkoutLog } from '../types';
 import { isHealthWriteEnabled, writeWorkoutToHealth } from '../utils/healthSync';
 import { MAX_SESSION_KCAL, bodyWeightLbsOn, estimateActiveKcal, parseSessionKcal } from '../utils/workoutEnergy';
+import { scheduledSparringOn } from '../utils/sparringSessions';
 import { todayISO, isFutureISODate } from '../utils/dates';
 import type { LogPrefill } from '../App';
 
@@ -39,12 +40,10 @@ interface Props {
 
 export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
   const { state, dispatch } = useApp();
+  const remove = useRemoveWithUndo();
   const { activeCamp, workoutLogs, sparringLogs, conditioningTests } = state;
   const [tab, setTab] = useState<'workout' | 'sparring' | 'conditioning'>('workout');
   const [showModal, setShowModal] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [deleteSparConfirmId, setDeleteSparConfirmId] = useState<string | null>(null);
-  const [deleteCondConfirmId, setDeleteCondConfirmId] = useState<string | null>(null);
   const [showSparModal, setShowSparModal] = useState(false);
   const [showCondModal, setShowCondModal] = useState(false);
   // Sharing is explicit (the icon on each logged session) — the modal used to
@@ -77,11 +76,34 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
   const [sFocus, setSFocus] = useState('');
   const [sPerf, setSPerf] = useState<1|2|3|4|5>(3);
   const [sNotes, setSNotes] = useState('');
+  const [sDuration, setSDuration] = useState('60');
+  const [sRpe, setSRpe] = useState('7');
+  const [sKcal, setSKcal] = useState('');
+  const [sTitle, setSTitle] = useState('');
+  /** Same contract as `wSessionKey`: the plan session this form was opened for. */
+  const [sSessionKey, setSSessionKey] = useState<string | null>(null);
+  /** Off when the fighter says this spar was not the one on the plan. */
+  const [sTickPlan, setSTickPlan] = useState(true);
 
   // Apply prefill from planner shortcut. `onPrefillConsumed` is stable
   // (useCallback in AppShell), so listing it cannot re-fire the effect.
   useEffect(() => {
     if (prefill) {
+      // Sparring has one form. It used to open the general workout form here,
+      // which has nowhere to put rounds or a partner.
+      if (prefill.sessionType === 'sparring') {
+        setSDate(todayISO());
+        setSTitle(prefill.title);
+        setSDuration(String(prefill.duration));
+        if (prefill.rounds) setSRounds(String(prefill.rounds));
+        if (prefill.roundMinutes) setSRoundDur(String(prefill.roundMinutes));
+        setSSessionKey(prefill.sessionKey ?? null);
+        setSTickPlan(true);
+        setTab('sparring');
+        setShowSparModal(true);
+        onPrefillConsumed?.();
+        return;
+      }
       setWType(prefill.sessionType);
       setWTitle(prefill.title);
       setWDuration(String(prefill.duration));
@@ -128,6 +150,17 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
   const duration = wholeNumber(wDuration, 1, 300);
   const rounds = wholeNumber(sRounds, 1, 30);
   const roundDur = wholeNumber(sRoundDur, 1, 10);
+  const sparDuration = wholeNumber(sDuration, 1, 300);
+  const sparKcal = parseSessionKcal(sKcal);
+  const sparReady = !!sDate && rounds !== null && roundDur !== null && sparDuration !== null && sparKcal !== 'invalid';
+  // Opened from the plan, the session is known. Otherwise offer whichever one
+  // the plan has waiting on the chosen date.
+  const planned = sSessionKey ? null : scheduledSparringOn(state, sDate);
+  const sparTickKey = sSessionKey ?? planned?.key ?? null;
+  const sparTickTitle = sSessionKey ? sTitle : planned?.session.title;
+  const roundLengths = [...new Set([1, 2, 3, 5, camp.roundDuration, Number(sRoundDur)])]
+    .filter(n => Number.isInteger(n) && n >= 1 && n <= 10)
+    .sort((a, b) => a - b);
   const condValue = parseFloat(cValue);
   const kcal = parseSessionKcal(wKcal);
   const kcalEstimate = estimateActiveKcal({
@@ -174,24 +207,74 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
     setShowModal(false);
   }
 
+  /** A fresh sparring form, starting from the fight's own round length. */
+  function openSparring() {
+    setSDate(todayISO());
+    setSRoundDur(String(camp.roundDuration || 3));
+    setSTickPlan(true);
+    setShowSparModal(true);
+  }
+
+  /** Picking Sparring in the workout form moves to the form that fits it. */
+  function chooseType(type: SessionType) {
+    if (type !== 'sparring') { setWType(type); return; }
+    openSparring();
+    setSDate(wDate);
+    setSDuration(wDuration);
+    setSRpe(wRpe);
+    setSKcal(wKcal);
+    setSNotes(wNotes);
+    closeWorkoutModal();
+    setWNotes(''); setWKcal('');
+    setTab('sparring');
+  }
+
+  function closeSparModal() {
+    // As with workouts, nothing carried in from the plan may outlive the form.
+    if (sSessionKey) { setSDuration('60'); setSRounds('5'); }
+    setSTitle('');
+    setSSessionKey(null);
+    setShowSparModal(false);
+  }
+
   function logSparring() {
-    if (!sDate || isFutureISODate(sDate) || rounds === null || roundDur === null) return;
+    if (!sparReady || isFutureISODate(sDate) || rounds === null || roundDur === null || sparDuration === null) return;
+    const weekNumber = getWeekNumberForDate(camp, parseISO(sDate));
+    const tickKey = sTickPlan ? sparTickKey : null;
+    const workout: Omit<WorkoutLog, 'id' | 'createdAt'> = {
+      campId: camp.id,
+      date: sDate,
+      weekNumber,
+      dayLabel: format(parseISO(sDate), 'EEEE'),
+      sessionType: 'sparring',
+      title: (sTickPlan && sparTickTitle) || sTitle || 'Sparring',
+      duration: sparDuration,
+      rpe: parseInt(sRpe),
+      notes: sNotes,
+      completed: true,
+      ...(typeof sparKcal === 'number' ? { energyKcal: sparKcal } : {}),
+    };
     dispatch({
       type: 'LOG_SPARRING',
       payload: {
-        campId: camp.id,
-        date: sDate,
-        weekNumber: getWeekNumberForDate(camp, parseISO(sDate)),
-        rounds,
-        roundDuration: roundDur,
-        partnerName: sPartner.trim(),
-        partnerLevel: sPartnerLevel,
-        focus: sFocus.trim(),
-        performance: sPerf,
-        notes: sNotes,
+        workout,
+        sparring: {
+          campId: camp.id,
+          date: sDate,
+          weekNumber,
+          rounds,
+          roundDuration: roundDur,
+          partnerName: sPartner.trim(),
+          partnerLevel: sPartnerLevel,
+          focus: sFocus.trim(),
+          performance: sPerf,
+          notes: sNotes,
+        },
+        ...(tickKey ? { sessionKey: tickKey } : {}),
       },
     });
-    setSPartner(''); setSFocus(''); setSNotes(''); setShowSparModal(false);
+    void writeWorkoutToHealth(workout);
+    setSPartner(''); setSFocus(''); setSNotes(''); setSKcal(''); closeSparModal();
   }
 
   function logCondTest() {
@@ -230,7 +313,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
             <button
               key={t.id}
               onClick={() => setTab(t.id as typeof tab)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+              className={`flex-1 flex items-center justify-center gap-1 min-h-[44px] rounded-lg text-xs whitespace-nowrap font-semibold transition-all ${
                 tab === t.id ? 'bg-brand-600 text-white' : 'text-gray-400 hover:text-white'
               }`}
             >
@@ -269,7 +352,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                           className="text-gray-450 hover:text-brand-400 transition-colors -m-[15px] p-[15px]">
                           <Share2 size={14} />
                         </button>
-                        <button onClick={() => setDeleteConfirmId(log.id)}
+                        <button onClick={() => remove({ type: 'DELETE_WORKOUT', payload: log.id }, 'Workout deleted')}
                           aria-label={`Delete workout: ${log.title}`}
                           className="text-gray-450 hover:text-red-400 transition-colors -m-[15px] p-[15px] ml-4">
                           <Trash2 size={14} />
@@ -296,7 +379,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
       {/* SPARRING TAB */}
       {tab === 'sparring' && (
         <div className="mx-4 space-y-3">
-          <button onClick={() => setShowSparModal(true)} className="btn-primary w-full flex items-center justify-center gap-2">
+          <button onClick={openSparring} className="btn-primary w-full flex items-center justify-center gap-2">
             <Plus size={18} /> Log Sparring
           </button>
           {campSparring.length === 0 ? (
@@ -311,7 +394,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-white">{log.rounds} rounds</span>
+                      <span className="text-sm font-bold text-white">{log.rounds} round{log.rounds === 1 ? '' : 's'}</span>
                       <span className="text-xs text-gray-400">×{log.roundDuration}min</span>
                       <span className={`badge text-xs text-white ${PERF_COLORS[log.performance]}`}>{PERF_LABELS[log.performance]}</span>
                     </div>
@@ -321,7 +404,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                     {log.focus && <p className="text-xs text-gray-400 mt-1">Focus: {log.focus}</p>}
                     {log.notes && <p className="text-xs text-gray-450 mt-1 italic">{log.notes}</p>}
                   </div>
-                  <button onClick={() => setDeleteSparConfirmId(log.id)}
+                  <button onClick={() => remove({ type: 'DELETE_SPARRING', payload: log.id }, 'Sparring session deleted')}
                     aria-label={`Delete sparring session${log.partnerName && log.partnerName !== 'Unknown' ? ` with ${log.partnerName}` : ''}`}
                     className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-[15px] p-[15px]">
                     <Trash2 size={14} />
@@ -359,7 +442,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                       <p className="text-2xl font-black text-brand-400">{test.value}</p>
                       <p className="text-xs text-gray-400">{test.unit}</p>
                     </div>
-                    <button onClick={() => setDeleteCondConfirmId(test.id)}
+                    <button onClick={() => remove({ type: 'DELETE_CONDITIONING', payload: test.id }, 'Test result deleted')}
                       aria-label={`Delete ${test.testType} test result`}
                       className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-[15px] p-[15px]">
                       <Trash2 size={14} />
@@ -388,7 +471,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
               <label className="label">Session Type</label>
               <div role="group" aria-label="Session Type" className="grid grid-cols-3 gap-2">
                 {SESSION_TYPES.map(st => (
-                  <button key={st.value} onClick={() => setWType(st.value)} aria-pressed={wType === st.value}
+                  <button key={st.value} onClick={() => chooseType(st.value)} aria-pressed={wType === st.value}
                     className={`py-2 px-2 rounded-xl text-xs font-medium border-2 transition-all ${wType === st.value ? 'border-brand-500 bg-brand-900/30 text-brand-400' : 'border-dark-400 bg-dark-600 text-gray-400'}`}>
                     {st.emoji} {st.label}
                   </button>
@@ -449,8 +532,8 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
 
       {/* Log Sparring Modal */}
       {showSparModal && (
-        <Modal title="Log Sparring" onClose={() => setShowSparModal(false)} footer={
-          <button onClick={logSparring} disabled={!sDate || rounds === null || roundDur === null} className="btn-primary w-full disabled:opacity-50">Save Sparring</button>
+        <Modal title="Log Sparring" onClose={closeSparModal} footer={
+          <button onClick={logSparring} disabled={!sparReady} className="btn-primary w-full disabled:opacity-50">Save Sparring</button>
         }>
           <div className="space-y-4">
             <div>
@@ -458,24 +541,42 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                 <span className="label">Date</span>
                 <input className="input" type="date" value={sDate} max={todayISO()} onChange={e => setSDate(e.target.value)} />
               </label>
+              {sparTickKey && (
+                <label className="flex items-center gap-3 min-h-[44px] mt-1 text-sm text-gray-300">
+                  <input type="checkbox" className="w-5 h-5 accent-brand-500 flex-shrink-0"
+                    checked={sTickPlan} onChange={e => setSTickPlan(e.target.checked)} />
+                  Tick off &ldquo;{sparTickTitle}&rdquo; on your plan
+                </label>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block">
                   <span className="label">Rounds</span>
-                  <input className="input" type="number" min="1" max="20" value={sRounds} onChange={e => setSRounds(e.target.value)} />
+                  <input className="input" type="number" min="1" max="30" value={sRounds} onChange={e => setSRounds(e.target.value)} />
                 </label>
               </div>
               <div>
                 <label className="block">
                   <span className="label">Round Duration (min)</span>
                   <select className="select" value={sRoundDur} onChange={e => setSRoundDur(e.target.value)}>
-                  <option value="2">2 min</option>
-                  <option value="3">3 min</option>
-                  <option value="5">5 min</option>
+                  {roundLengths.map(n => <option key={n} value={n}>{n} min</option>)}
                 </select>
                 </label>
               </div>
+            </div>
+            <div>
+              <label className="block">
+                <span className="label">Whole Session (min)</span>
+                <input className="input" type="number" min="5" max="300" value={sDuration}
+                  onChange={e => setSDuration(e.target.value)} aria-describedby="sl-duration-help" />
+              </label>
+              <p id="sl-duration-help" className="text-xs text-gray-450 mt-1">Warm-up and drilling included. Counts toward your training hours.</p>
+            </div>
+            <div>
+              <label className="label mb-0" htmlFor="sl-rpe">Effort: {sRpe}/10</label>
+              <input id="sl-rpe" type="range" min="1" max="10" value={sRpe} onChange={e => setSRpe(e.target.value)}
+                className="w-full accent-brand-500 mt-2" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -513,6 +614,17 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                 ))}
               </div>
               <p className="text-xs text-center text-gray-400 mt-1">{PERF_LABELS[sPerf]}</p>
+            </div>
+            <div>
+              <label className="block">
+                <span className="label">Active Calories (kcal)</span>
+                <input className="input" type="number" inputMode="numeric" min="1" max={MAX_SESSION_KCAL} step="1"
+                  placeholder="Optional" value={sKcal} onChange={e => setSKcal(e.target.value)}
+                  aria-invalid={sparKcal === 'invalid'} />
+              </label>
+              {sparKcal === 'invalid' && (
+                <p className="text-xs text-red-400 mt-1">Enter a whole number from 1 to {MAX_SESSION_KCAL}.</p>
+              )}
             </div>
             <div>
               <label className="block">
@@ -564,40 +676,6 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
         </Modal>
       )}
 
-      {/* These three were inlined copies of ConfirmDialog's markup, which meant
-          they missed its focus trap, Escape handling and alertdialog role. */}
-      {deleteConfirmId && (
-        <ConfirmDialog
-          danger
-          title="Delete Workout?"
-          message="This workout log will be permanently deleted."
-          confirmLabel="Delete"
-          onConfirm={() => { dispatch({ type: 'DELETE_WORKOUT', payload: deleteConfirmId }); setDeleteConfirmId(null); }}
-          onCancel={() => setDeleteConfirmId(null)}
-        />
-      )}
-
-      {deleteSparConfirmId && (
-        <ConfirmDialog
-          danger
-          title="Delete Sparring Log?"
-          message="This sparring session will be permanently deleted."
-          confirmLabel="Delete"
-          onConfirm={() => { dispatch({ type: 'DELETE_SPARRING', payload: deleteSparConfirmId }); setDeleteSparConfirmId(null); }}
-          onCancel={() => setDeleteSparConfirmId(null)}
-        />
-      )}
-
-      {deleteCondConfirmId && (
-        <ConfirmDialog
-          danger
-          title="Delete Test Result?"
-          message="This conditioning test result will be permanently deleted."
-          confirmLabel="Delete"
-          onConfirm={() => { dispatch({ type: 'DELETE_CONDITIONING', payload: deleteCondConfirmId }); setDeleteCondConfirmId(null); }}
-          onCancel={() => setDeleteCondConfirmId(null)}
-        />
-      )}
     </div>
   );
 }

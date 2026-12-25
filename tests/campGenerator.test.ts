@@ -63,11 +63,10 @@ describe('fight-camp generator safety and personalization', () => {
       factorWeights({ sparringRoundsTarget: 20 }),
     );
     const peak = schedule.find(week => week.phase === 'Peak');
-    const tuesdaySparring = peak?.days
-      .find(day => day.dayOfWeek === 2)
-      ?.sessions.find(session => session.type === 'sparring');
+    const rounds = peak!.days.flatMap(day => day.sessions).map(session => session.rounds ?? 0);
 
-    expect(tuesdaySparring?.description).toContain('5 rounds');
+    // The whole week's live work, not Tuesday's alone.
+    expect(rounds.reduce((a, b) => a + b, 0)).toBe(5);
   });
 
   it('applies high and low learned strength emphasis to session duration', () => {

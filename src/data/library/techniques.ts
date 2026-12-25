@@ -1,4 +1,5 @@
 import type { Technique } from './types';
+import { TECHNIQUE_ADDITIONS } from './techniqueAdditions';
 
 /**
  * Martial-arts techniques and drills.
@@ -961,4 +962,7 @@ export const TECHNIQUE_LIBRARY: Technique[] = [
     tips: 'Rounds are frequently lost on the cage. Fighters who drill wall escapes weekly stop losing minutes there.',
     source: SOURCE,
   },
+
+  // ─── Added in 2.1 ─────────────────────────────────────────────────────────
+  ...TECHNIQUE_ADDITIONS,
 ];

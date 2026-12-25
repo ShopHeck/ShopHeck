@@ -1,4 +1,5 @@
 import type { AppState, FightCamp, FighterProfile, WorkoutLog, SparringLog, ConditioningTest, WeightEntry, TrainingWeek, GamePlan, NutritionLog, MealEntry, CoachNote, CustomTimerPreset, HRVEntry, FitbitConfig, FightResult, CampFactorWeights, DashboardPrefs, AiAnalysis, AiAnalysisKind, CampAdaptation, CornerRound, CornerSession, LibraryState, LibrarySessionEntry, LibraryResult } from '../types';
+import { isSameSparringSession } from './sparringSessions';
 import { DEFAULT_SUBSCRIPTION } from './subscription';
 import { defaultGamificationState } from './gamification';
 import { upsertCornerRound } from './cornerMode';
@@ -429,9 +430,29 @@ export function addWorkoutLog(state: AppState, log: Omit<WorkoutLog, 'id' | 'cre
   return { ...state, workoutLogs: [newLog, ...state.workoutLogs] };
 }
 
-export function addSparringLog(state: AppState, log: Omit<SparringLog, 'id' | 'createdAt'>): AppState {
-  const newLog: SparringLog = { ...log, id: generateId(), createdAt: new Date().toISOString() };
-  return { ...state, sparringLogs: [newLog, ...state.sparringLogs] };
+export interface SparringSessionInput {
+  sparring: Omit<SparringLog, 'id' | 'createdAt'>;
+  workout: Omit<WorkoutLog, 'id' | 'createdAt'>;
+  /** Scheduled session this completes, if any. */
+  sessionKey?: string;
+}
+
+/**
+ * Records one sparring session everywhere it counts.
+ *
+ * Rounds and partner live on the sparring log; training time, streak and belt
+ * read workouts. Fighters had to fill in both forms for a session to count as
+ * both, so most counted as one. The shared `createdAt` is what ties the halves
+ * together again on delete (see `isSameSparringSession`).
+ */
+export function addSparringSession(state: AppState, input: SparringSessionInput): AppState {
+  const createdAt = new Date().toISOString();
+  const next: AppState = {
+    ...state,
+    sparringLogs: [{ ...input.sparring, id: generateId(), createdAt }, ...state.sparringLogs],
+    workoutLogs: [{ ...input.workout, id: generateId(), createdAt }, ...state.workoutLogs],
+  };
+  return input.sessionKey ? setSessionComplete(next, input.sessionKey) : next;
 }
 
 export function addConditioningTest(state: AppState, test: Omit<ConditioningTest, 'id' | 'createdAt'>): AppState {
@@ -460,11 +481,25 @@ export function addWeightEntry(state: AppState, entry: Omit<WeightEntry, 'id' | 
 }
 
 export function deleteWorkoutLog(state: AppState, id: string): AppState {
-  return { ...state, workoutLogs: state.workoutLogs.filter(l => l.id !== id) };
+  const gone = state.workoutLogs.find(l => l.id === id);
+  return {
+    ...state,
+    workoutLogs: state.workoutLogs.filter(l => l.id !== id),
+    sparringLogs: gone
+      ? state.sparringLogs.filter(s => !isSameSparringSession(gone, s))
+      : state.sparringLogs,
+  };
 }
 
 export function deleteSparringLog(state: AppState, id: string): AppState {
-  return { ...state, sparringLogs: state.sparringLogs.filter(l => l.id !== id) };
+  const gone = state.sparringLogs.find(l => l.id === id);
+  return {
+    ...state,
+    sparringLogs: state.sparringLogs.filter(l => l.id !== id),
+    workoutLogs: gone
+      ? state.workoutLogs.filter(w => !isSameSparringSession(w, gone))
+      : state.workoutLogs,
+  };
 }
 
 export function deleteConditioningTest(state: AppState, id: string): AppState {
@@ -662,12 +697,6 @@ export function addCoachNote(state: AppState, note: Omit<CoachNote, 'id' | 'crea
 
 export function deleteCoachNote(state: AppState, id: string): AppState {
   return { ...state, coachNotes: state.coachNotes.filter(n => n.id !== id) };
-}
-
-export function linkCoach(state: AppState, coachId: string | null): AppState {
-  if (!state.currentUser) return state;
-  const updated = { ...state.currentUser, coachId: coachId ?? undefined };
-  return updateProfile(state, updated);
 }
 
 // ─── HRV ─────────────────────────────────────────────────────────────────

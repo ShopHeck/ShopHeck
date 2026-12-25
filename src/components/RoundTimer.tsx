@@ -7,6 +7,7 @@ import {
 import { format } from 'date-fns';
 import { useRoundTimer, PRESETS, fmt, hasLiveTimerSession } from '../hooks/useRoundTimer';
 import { loadCustomPresets, saveCustomPresets, generateId } from '../utils/storage';
+import CustomBellCard from './CustomBellCard';
 import { useApp } from '../context/AppContext';
 import { isPro as hasProAccess } from '../utils/subscription';
 import { writeWorkoutToHealth } from '../utils/healthSync';
@@ -1036,6 +1037,8 @@ export default function RoundTimer({ prefill, onPrefillConsumed }: RoundTimerPro
             </ProGate>
           </div>
         </div>
+
+        <CustomBellCard disabled={isRunning} />
 
         {/* Toggle row — Voice, Haptics, Reaction */}
         <div className="card space-y-3">

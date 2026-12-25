@@ -1,4 +1,5 @@
 import type { StrengthExercise } from './types';
+import { EXERCISE_ADDITIONS } from './exerciseAdditions';
 
 /**
  * Strength, conditioning and mobility.
@@ -661,4 +662,7 @@ export const EXERCISE_LIBRARY: StrengthExercise[] = [
     tips: 'This single movement hits more restrictions than any other single stretch — perfect as a daily 5-minute full-body mobility routine.',
     source: SOURCE,
   },
+
+  // ─── Added in 2.1 ─────────────────────────────────────────────────────────
+  ...EXERCISE_ADDITIONS,
 ];

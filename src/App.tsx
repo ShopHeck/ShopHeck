@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { AppProvider, useApp } from './context/AppContext';
+import { UndoProvider } from './context/UndoContext';
 import { SyncProvider } from './context/SyncContext';
 import { TimerProvider, useTimerSignal } from './context/TimerContext';
 import { HeartRateProvider } from './context/HeartRateContext';
@@ -100,6 +101,9 @@ export interface LogPrefill {
    * separate chores that can disagree.
    */
   sessionKey?: string;
+  /** Sparring prescription, when the session carries one. */
+  rounds?: number;
+  roundMinutes?: number;
 }
 
 const VIEW_TITLES: Record<View, { title: string; subtitle?: string }> = {
@@ -414,7 +418,7 @@ function AppShell() {
             {view === 'achievements'    && <ProgressScreen />}
             {view === 'more'            && <More onNavigate={v => navigate(v)} />}
             {view === 'settings'        && (
-              <Settings onNewCamp={() => requestNewCamp(false)} onNavigate={v => navigate(v as View)} />
+              <Settings onNewCamp={() => requestNewCamp(false)} />
             )}
 
           </div>
@@ -468,7 +472,9 @@ export default function App() {
               profile. Mounted for the app's lifetime so a paired strap survives
               navigation between the timer, Settings and the tracker hub. */}
           <HeartRateProvider>
-            <AppShell />
+            <UndoProvider>
+              <AppShell />
+            </UndoProvider>
             <RecoveryGate />
           </HeartRateProvider>
         </SyncProvider>

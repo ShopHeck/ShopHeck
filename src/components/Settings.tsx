@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { Award, ChevronRight, Flame, Plus, Trash2, Check, Edit3, LogOut, Brain, Heart, UserCheck, Users, Zap, Trophy, Bluetooth, BluetoothOff, Bell, HeartPulse, Scale, AlertCircle, Stethoscope, Watch } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, Flame, Plus, Trash2, Check, Edit3, LogOut, UserCheck, Users, Zap, Trophy, Bluetooth, BluetoothOff, Bell, HeartPulse, Scale, AlertCircle, Stethoscope, Watch } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { ZONE_COLORS, ZONE_LABELS } from '../hooks/useBluetoothHR';
 import IconChipRow from './shared/IconChipRow';
@@ -9,7 +9,6 @@ import UpgradeModal from './shared/UpgradeModal';
 import { isPro, isCoachPro } from '../utils/subscription';
 import { RevenueCat } from '../plugins/RevenueCat';
 import { useApp } from '../context/AppContext';
-import { hasCustomBell, setCustomBell, clearCustomBell, fileToDataUrl } from '../utils/customBell';
 import { notificationsSupported, remindersEnabled, setRemindersEnabled, requestNotificationPermission, syncReminders, disableReminders, syncStreakRiskAlert, syncWeeklyReport, REMINDER_CATEGORIES, getReminderCategories, setReminderCategoryEnabled, type ReminderCategory } from '../utils/notifications';
 import { computeWeekReportStats } from '../utils/weeklyReport';
 import { isHealthWriteEnabled, setHealthWriteEnabled } from '../utils/healthSync';
@@ -37,12 +36,11 @@ const EXPERIENCE_LEVELS: ExperienceLevel[] = ['Beginner', 'Amateur', 'Semi-Pro',
 
 interface Props {
   onNewCamp: () => void;
-  onNavigate?: (view: string) => void;
 }
 
-export default function Settings({ onNewCamp, onNavigate }: Props) {
+export default function Settings({ onNewCamp }: Props) {
   const { state, dispatch } = useApp();
-  const { currentUser, camps, activeCamp, coaches } = state;
+  const { currentUser, camps, activeCamp } = state;
   const weightUnit = state.dashboardPrefs?.weightUnit ?? 'lbs';
   const [showUpgrade, setShowUpgrade] = useState(false);
   const sub = state.subscription;
@@ -70,12 +68,6 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
     dispatch({ type: 'UPDATE_PROFILE', payload: { ...currentUser, mepTarget: parseInt(mepDraft) || 65 } });
     setEditingMEP(false);
   }
-
-  // Custom bell
-  const bellInputRef = useRef<HTMLInputElement>(null);
-  const [bellFile, setBellFile] = useState<File | null>(null);
-  const [bellSaved, setBellSaved] = useState(false);
-  const [hasBell, setHasBell] = useState(hasCustomBell());
 
   // Account (cloud sync — optional)
   const { configured: authConfigured, user: authUser, signOut: authSignOut, deleteAccount } = useAuth();
@@ -150,16 +142,6 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
   async function toggleHealthSync() {
     const result = await setHealthWriteEnabled(!healthSync);
     setHealthSync(result);
-  }
-
-  async function handleSaveBell() {
-    if (!bellFile) return;
-    const dataUrl = await fileToDataUrl(bellFile);
-    setCustomBell(dataUrl);
-    setHasBell(true);
-    setBellSaved(true);
-    setBellFile(null);
-    setTimeout(() => setBellSaved(false), 1500);
   }
 
   // Profile editing
@@ -440,67 +422,19 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
         </div>
       )}
 
-      {/* My Coach — fighters only */}
-      {currentUser?.role === 'fighter' && (coaches.length > 0 || (!authUser && authConfigured)) && (
+      {/* Coaches link by invite code between accounts. Signed in, CoachConnect
+          below handles it; signed out, say so rather than show nothing. */}
+      {currentUser?.role === 'fighter' && !authUser && authConfigured && (
         <div className="mx-4">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">My Coach</p>
-            {coaches.length > 0 && currentUser.coachId && (
-              <button
-                onClick={() => dispatch({ type: 'LINK_COACH', payload: null })}
-                className="text-xs text-gray-450 hover:text-red-400 transition-colors"
-              >
-                Unlink
-              </button>
-            )}
-          </div>
-          {coaches.length === 0 ? (
-            /* Coaches link by invite code between accounts; once signed in,
-               CoachConnect below takes over and this section steps aside. It
-               used to say a coach had to "create a profile on this device",
-               which described the old shared-phone flow and sent fighters
-               looking for something that would never appear. */
-              <button onClick={() => setShowAuth(true)} className="card w-full flex items-center gap-3 text-left">
-                <Users size={20} className="text-gray-400 flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-white">Sign in to connect your coach</p>
-                  <p className="text-xs text-gray-400 mt-0.5">They&apos;ll see your training, weight and readiness.</p>
-                </div>
-                <ChevronRight size={16} className="text-gray-450 flex-shrink-0" />
-              </button>
-          ) : (
-            <div className="space-y-2">
-              {coaches.map(coach => {
-                const isLinked = currentUser.coachId === coach.id;
-                return (
-                  <button
-                    key={coach.id}
-                    onClick={() => dispatch({ type: 'LINK_COACH', payload: isLinked ? null : coach.id })}
-                    className={`w-full card flex items-center gap-3 transition-all text-left ${isLinked ? 'border-accent-violet/60' : 'hover:border-surface-3'}`}
-                  >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${isLinked ? 'bg-accent-violet/25' : 'bg-surface-2'}`}>
-                      <span className={`font-black text-base ${isLinked ? 'text-accent-violet' : 'text-gray-400'}`}>{coach.name.charAt(0)}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`font-semibold text-sm ${isLinked ? 'text-white' : 'text-gray-300'}`}>{coach.name}</p>
-                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        {coach.gym && <span className="text-xs text-gray-450">{coach.gym}</span>}
-                        <span className="badge bg-dark-500 text-gray-400 text-xs">{coach.sport}</span>
-                      </div>
-                    </div>
-                    {isLinked ? (
-                      <div className="flex items-center gap-1 text-accent-violet">
-                        <UserCheck size={16} />
-                        <span className="text-xs font-semibold">Linked</span>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-gray-450">Link</span>
-                    )}
-                  </button>
-                );
-              })}
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">My Coach</p>
+          <button onClick={() => setShowAuth(true)} className="card w-full flex items-center gap-3 text-left">
+            <Users size={20} className="text-gray-400 flex-shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-white">Sign in to connect your coach</p>
+              <p className="text-xs text-gray-400 mt-0.5">They&apos;ll see your training, weight and readiness.</p>
             </div>
-          )}
+            <ChevronRight size={16} className="text-gray-450 flex-shrink-0" />
+          </button>
         </div>
       )}
 
@@ -680,114 +614,6 @@ export default function Settings({ onNewCamp, onNavigate }: Props) {
           </div>
         </div>
       )}
-
-      {/* Integrations */}
-      <div className="mx-4">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Integrations</p>
-        <div className="card divide-y divide-dark-500 p-0 overflow-hidden">
-          {/* Camp History */}
-          <button
-            onClick={() => onNavigate?.('camp-history')}
-            className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-dark-600 transition-colors text-left"
-          >
-            <div className="w-8 h-8 bg-brand-900/40 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Trophy size={15} className="text-brand-400" />
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-white">Camp History & Fight Breakdowns</p>
-              <p className="text-xs text-gray-450">Compare camps · tune next camp</p>
-            </div>
-            <ChevronRight size={15} className="text-gray-450" />
-          </button>
-
-          {/* Achievements & Belt */}
-          <button
-            onClick={() => onNavigate?.('achievements')}
-            className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-dark-600 transition-colors text-left"
-          >
-            <div className="w-8 h-8 bg-yellow-900/30 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Award size={15} className="text-yellow-400" />
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-white">Achievements & Belt</p>
-              <p className="text-xs text-gray-450">Rank · streak · PRs · weekly challenges</p>
-            </div>
-            <ChevronRight size={15} className="text-gray-450" />
-          </button>
-
-          {/* AI Insights */}
-          <button
-            onClick={() => onNavigate?.('aiinsights')}
-            className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-dark-600 transition-colors text-left"
-          >
-            <div className="w-8 h-8 bg-accent-violet/20 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Brain size={15} className="text-accent-violet" />
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-white">AI Coach Insights</p>
-              <p className="text-xs text-gray-450">Included with Pro — no setup needed</p>
-            </div>
-            <ChevronRight size={15} className="text-gray-450" />
-          </button>
-
-          {/* Custom Round Bell */}
-          <div className="px-4 py-3.5 border-t border-dark-600">
-            <div className="flex items-center justify-between mb-1">
-              <div className="flex items-center gap-2">
-                <span className="text-base">🔔</span>
-                <p className="text-sm font-medium text-white">Custom Round Bell</p>
-              </div>
-              {hasBell && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-green-400 font-semibold">✓ Set</span>
-                  <button
-                    onClick={() => { clearCustomBell(); setHasBell(false); }}
-                    className="text-xs text-gray-450 hover:text-red-400 transition-colors"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-            </div>
-            <p className="text-xs text-gray-400 mb-3">
-              Plays at the start of every round instead of the built-in bell.
-            </p>
-            <div className="space-y-2">
-              <input
-                ref={bellInputRef}
-                type="file"
-                aria-label="Choose a custom round-start bell audio file"
-                accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,audio/*"
-                className="hidden"
-                onChange={e => { setBellFile(e.target.files?.[0] ?? null); setBellSaved(false); }}
-              />
-              <button
-                onClick={() => bellInputRef.current?.click()}
-                className="btn-secondary px-3 py-1.5 text-xs rounded-xl"
-              >
-                {bellFile ? `✓ ${bellFile.name}` : 'Choose audio file…'}
-              </button>
-              {bellFile && (
-                <button
-                  onClick={handleSaveBell}
-                  className={`px-4 py-1.5 text-xs rounded-xl font-semibold transition-all ${bellSaved ? 'bg-green-700 text-white' : 'btn-primary'}`}
-                >
-                  {bellSaved ? '✓ Saved' : 'Save Bell'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Apple Health */}
-          <IconChipRow
-            icon={<Heart size={15} />}
-            accent="var(--accent-crimson)"
-            title="Apple Health"
-            subtitle="Import workouts & weight · Export data"
-            onClick={() => onNavigate?.('health')}
-          />
-        </div>
-      </div>
 
       {/* Account (cloud sync — optional) */}
       {(authConfigured || supabaseConfigError) && (

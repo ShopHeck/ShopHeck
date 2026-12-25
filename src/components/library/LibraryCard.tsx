@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import {
   ChevronDown, ChevronUp, Star, Plus, ClipboardList, PlayCircle, Trash2,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import ConfirmDialog from '../shared/ConfirmDialog';
 import { useApp } from '../../context/AppContext';
+import { useRemoveWithUndo } from '../../context/UndoContext';
 import {
   ADAPTATION_LABELS, CAMP_PHASE_LABELS, ENERGY_SYSTEM_LABELS, EXERCISE_CATEGORY_LABELS,
   FORMAT_LABELS, GRIP_LABELS, INTENT_LABELS, METRIC_LABELS, MOVEMENT_PATTERN_LABELS,
@@ -111,7 +110,7 @@ interface Props {
 
 export default function LibraryCard({ item, expanded, onToggle, onAddToSession, onLogResult }: Props) {
   const { state, dispatch } = useApp();
-  const [deleteResultId, setDeleteResultId] = useState<string | null>(null);
+  const remove = useRemoveWithUndo();
 
   const { favorites, results } = state.library ?? EMPTY_LIBRARY;
   const favorite = favorites.includes(item.id);
@@ -286,7 +285,7 @@ export default function LibraryCard({ item, expanded, onToggle, onAddToSession, 
                   </p>
                 </div>
                 <button
-                  onClick={() => setDeleteResultId(r.id)}
+                  onClick={() => remove({ type: 'DELETE_LIBRARY_RESULT', payload: r.id }, 'Result deleted')}
                   aria-label={`Delete result from ${format(parseISO(r.date), 'MMMM d')}`}
                   className="text-gray-500 hover:text-red-400 transition-colors flex-shrink-0 -m-2 p-2"
                 >
@@ -312,21 +311,11 @@ export default function LibraryCard({ item, expanded, onToggle, onAddToSession, 
           </div>
 
           <p className="text-[10px] text-gray-600">
-            {item.source.author} · v{item.source.version} · reviewed {item.source.reviewedAt}
+            {item.source.author} · v{item.source.version} ·{' '}
+            {item.source.reviewedAt ? `reviewed ${item.source.reviewedAt}` : 'not yet reviewed by a coach'}
             {item.source.reviewedBy ? ` by ${item.source.reviewedBy}` : ''}
           </p>
         </div>
-      )}
-
-      {deleteResultId && (
-        <ConfirmDialog
-          title="Delete Result?"
-          message="This logged result will be permanently deleted."
-          confirmLabel="Delete"
-          danger
-          onConfirm={() => { dispatch({ type: 'DELETE_LIBRARY_RESULT', payload: deleteResultId }); setDeleteResultId(null); }}
-          onCancel={() => setDeleteResultId(null)}
-        />
       )}
     </div>
   );
