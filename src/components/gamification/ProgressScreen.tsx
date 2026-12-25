@@ -30,7 +30,8 @@ export default function ProgressScreen() {
           <div className="min-w-0">
             <p className="text-base font-black text-white">{BELT_LABELS[gam.belt.current]}</p>
             <p className="text-xs text-gray-400">
-              {gam.belt.workoutCount} workouts · {gam.belt.effectiveWinCredit.toFixed(1)} win credits
+              {gam.belt.workoutCount} workout{gam.belt.workoutCount === 1 ? '' : 's'} logged
+              {gam.belt.effectiveWinCredit > 0 && ` · ${gam.belt.effectiveWinCredit.toFixed(1)} win credits`}
             </p>
           </div>
         </div>
@@ -45,7 +46,7 @@ export default function ProgressScreen() {
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`flex-1 py-2 rounded-lg text-xs font-semibold capitalize transition-colors ${
+            className={`flex-1 min-h-[40px] rounded-lg text-xs font-semibold capitalize transition-colors ${
               tab === t ? 'bg-brand-700 text-white' : 'text-gray-400 hover:text-gray-200'
             }`}
           >

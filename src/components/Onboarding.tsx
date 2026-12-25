@@ -20,6 +20,7 @@ import { isPro } from '../utils/subscription';
 import { tint } from '../utils/designTokens';
 import type { Sport, WeightClass, ExperienceLevel, UserRole, OffSeasonGoal } from '../types';
 import { addDays, format } from 'date-fns';
+import { campStartDate } from '../utils/campGenerator';
 import { parseWeightInput } from '../utils/validation';
 
 const WEIGHT_CLASSES: WeightClass[] = [
@@ -160,7 +161,7 @@ export default function Onboarding({ campOnly = false, offSeasonOnly = false, on
       const campWeeksNum = isOffSeason ? 12 : parseInt(campWeeks);
       const startDate = isOffSeason
         ? format(new Date(), 'yyyy-MM-dd')
-        : format(addDays(new Date(fightDate), -(campWeeksNum * 7)), 'yyyy-MM-dd');
+        : campStartDate(fightDate, campWeeksNum);
 
       const user = state.currentUser;
       dispatch({

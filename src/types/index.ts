@@ -68,6 +68,8 @@ export interface TrainingDay {
   label: string;
   sessions: TrainingSession[];
   isRestDay: boolean;
+  /** Set only in fight week: the bout itself, and the days after it. */
+  marker?: 'fight-day' | 'post-fight';
 }
 
 export interface WorkoutLog {

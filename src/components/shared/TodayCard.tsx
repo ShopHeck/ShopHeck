@@ -9,6 +9,7 @@ import { todayISO } from '../../utils/dates';
 import { readinessColor } from '../../utils/designTokens';
 import { timerPrefillForDay, type TimerPrefill } from '../../utils/timerSession';
 import GlassSurface from './GlassSurface';
+import { restCopy } from '../../utils/sessionVisuals';
 import FightReadinessGauge from './FightReadinessGauge';
 import TodaySessionRow from './TodaySessionRow';
 import type { LogPrefill } from '../../App';
@@ -53,7 +54,7 @@ export default function TodayCard({
   const { state } = useApp();
   const {
     activeCamp, trainingSchedule, workoutLogs, sparringLogs, weightEntries,
-    conditioningTests, nutritionLogs, currentUser, completedSessions,
+    conditioningTests, nutritionLogs, currentUser, completedSessions, dayOverrides,
   } = state;
   const unit = state.dashboardPrefs?.weightUnit ?? 'lbs';
 
@@ -82,8 +83,13 @@ export default function TodayCard({
   const dayOfWeek = today.getDay();
   const day = week?.days.find(d => d.dayOfWeek === dayOfWeek);
 
-  const prefill = day && !day.isRestDay ? timerPrefillForDay(day.sessions, activeCamp) : null;
-  const hasWork = !!day && !day.isRestDay && day.sessions.length > 0;
+  // "Mark as rest" on the planner counts here too — Home used to keep telling
+  // the fighter to train on a day they had just cleared.
+  const isRest = !!day && (day.isRestDay || !!dayOverrides[`${activeCamp.id}-${weekNum}-${dayOfWeek}`]);
+  const rest = restCopy(day?.marker);
+
+  const prefill = day && !isRest ? timerPrefillForDay(day.sessions, activeCamp) : null;
+  const hasWork = !!day && !isRest && day.sessions.length > 0;
 
   return (
     <div className="mx-4">
@@ -129,12 +135,12 @@ export default function TodayCard({
               </span>
             </div>
 
-            {day.isRestDay ? (
+            {isRest ? (
               <div className="text-center py-5">
-                <div className="text-3xl mb-2" aria-hidden="true">🧘</div>
-                <p className="type-card-title text-white">Rest Day</p>
+                <div className="text-3xl mb-2" aria-hidden="true">{rest.emoji}</div>
+                <p className="type-card-title text-white">{rest.title}</p>
                 <p className="type-body mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  Recovery is training too. Sleep well, eat well.
+                  {rest.body}
                 </p>
               </div>
             ) : (
@@ -181,7 +187,7 @@ export default function TodayCard({
                         it wrap turned the primary action into a two-line block
                         with the round format orphaned underneath. */}
                     <span className="truncate min-w-0">
-                      {prefill ? `Start ${prefill.label.toLowerCase()}` : 'Open timer'}
+                      {prefill ? `Start ${prefill.label.toLowerCase().replace(/ · fight format$/, '')}` : 'Open timer'}
                     </span>
                     {prefill && (
                       <span className="text-xs font-semibold opacity-80 flex-shrink-0">

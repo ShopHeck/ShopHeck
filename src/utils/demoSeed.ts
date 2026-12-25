@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import type {
   AppState, FighterProfile, FightCamp, WorkoutLog, WeightEntry, SparringLog, SessionType,
 } from '../types';
@@ -18,7 +19,7 @@ export function seedDemoState(): AppState {
   const isoDate = (offsetDays: number): string => {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
-    return d.toISOString().slice(0, 10);
+    return format(d, 'yyyy-MM-dd');
   };
   const ts = (isoDay: string): string => `${isoDay}T12:00:00.000Z`;
 
@@ -40,7 +41,7 @@ export function seedDemoState(): AppState {
     fightDate: isoDate(7 * 6),     // 6 weeks out
     opponent: 'Marcus Chen',
     weightClass: 'Lightweight',
-    currentWeight: 142,
+    currentWeight: 148,
     targetWeight: 135,
     rounds: 3,
     roundDuration: 3,

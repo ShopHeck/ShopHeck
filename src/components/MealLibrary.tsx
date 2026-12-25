@@ -169,7 +169,7 @@ export default function MealLibrary() {
               <button
                 key={g}
                 onClick={() => setGoal(g)}
-                className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                className={`flex-shrink-0 px-3 min-h-[40px] rounded-xl text-xs font-semibold border transition-all ${
                   goal === g
                     ? g === 'Cut'      ? 'bg-red-600 border-red-500 text-white'
                     : g === 'Build'    ? 'bg-purple-600 border-purple-500 text-white'
@@ -185,7 +185,7 @@ export default function MealLibrary() {
           <div className="mx-4 mt-2 flex gap-2 overflow-x-auto no-scrollbar pb-1">
             <button
               onClick={() => setPhase('all')}
-              className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+              className={`flex-shrink-0 px-3 min-h-[40px] rounded-xl text-xs font-semibold border transition-all ${
                 phase === 'all' ? 'bg-brand-600 border-brand-500 text-white' : 'bg-dark-700 border-dark-500 text-gray-400 hover:border-dark-300'
               }`}
             >
@@ -195,7 +195,7 @@ export default function MealLibrary() {
               <button
                 key={p}
                 onClick={() => setPhase(p)}
-                className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                className={`flex-shrink-0 px-3 min-h-[40px] rounded-xl text-xs font-semibold border transition-all ${
                   phase === p ? 'bg-brand-600 border-brand-500 text-white' : 'bg-dark-700 border-dark-500 text-gray-400 hover:border-dark-300'
                 }`}
               >

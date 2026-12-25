@@ -1,9 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Shield, Target, AlertTriangle, MessageSquare, User, ChevronDown } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SEGMENT_LABELS, segmentRoundsLabel, type PlanSegment } from '../utils/cornerMode';
 import type { GamePlan } from '../types';
 
 const STANCES = ['Orthodox', 'Southpaw', 'Switch'] as const;
+
+const ROUND_PLANS: { segment: PlanSegment; field: 'earlyRoundPlan' | 'midRoundPlan' | 'lateRoundPlan'; placeholder: string }[] = [
+  { segment: 'early', field: 'earlyRoundPlan', placeholder: "e.g. Use the jab to establish range, stay on the outside, don't get drawn into exchanges..." },
+  { segment: 'mid', field: 'midRoundPlan', placeholder: 'e.g. Start working the body, look to cut the ring, step up pressure after establishing the jab...' },
+  { segment: 'late', field: 'lateRoundPlan', placeholder: 'e.g. Push the pace, take calculated risks, work the combinations...' },
+];
 
 const EMPTY_PLAN: Omit<GamePlan, 'campId' | 'updatedAt'> = {
   opponentName: '',
@@ -120,7 +127,7 @@ export default function GamePlanBuilder() {
               <span className="label">Opponent Name</span>
               <input
               className="input"
-              placeholder="e.g. John Smith"
+              placeholder={activeCamp.opponent || 'e.g. John Smith'}
               value={form.opponentName}
               onChange={e => set('opponentName', e.target.value)}
             />
@@ -187,44 +194,26 @@ export default function GamePlanBuilder() {
           <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Round-by-Round Strategy</p>
         </div>
         <div className="card space-y-4">
-          <div>
-            <label className="block">
-              <span className="label">Early Rounds (Rds 1–3)</span>
-              <textarea
-              className="input resize-none"
-              rows={3}
-              placeholder="e.g. Use the jab to establish range, stay on the outside, feel him out, don't get drawn into exchanges..."
-              value={form.earlyRoundPlan}
-              onChange={e => set('earlyRoundPlan', e.target.value)}
-            />
-            </label>
-          </div>
-          <div>
-            <label className="block">
-              <span className="label">Middle Rounds (Rds 4–8)</span>
-              <textarea
-              className="input resize-none"
-              rows={3}
-              placeholder="e.g. Start working the body, look to cut the ring, step up pressure after establishing jab..."
-              value={form.midRoundPlan}
-              onChange={e => set('midRoundPlan', e.target.value)}
-            />
-            </label>
-          </div>
-          {activeCamp.rounds > 8 && (
-            <div>
-              <label className="block">
-                <span className="label">Championship Rounds (Rds 9+)</span>
+          {/* Split the same way Corner Mode reads it back. The labels used to be
+              fixed at 1–3 / 4–8 / 9+, with the last hidden on short fights — so a
+              three-rounder's plan came up against the wrong rounds, and round 3
+              had no plan at all. */}
+          {ROUND_PLANS.map(({ segment, field, placeholder }) => {
+            const rounds = segmentRoundsLabel(segment, activeCamp.rounds);
+            if (!rounds) return null;
+            return (
+              <label key={segment} className="block">
+                <span className="label">{SEGMENT_LABELS[segment]} ({rounds})</span>
                 <textarea
-                className="input resize-none"
-                rows={3}
-                placeholder="e.g. Push the pace, take calculated risks, work the combinations..."
-                value={form.lateRoundPlan}
-                onChange={e => set('lateRoundPlan', e.target.value)}
-              />
+                  className="input resize-none"
+                  rows={3}
+                  placeholder={placeholder}
+                  value={form[field]}
+                  onChange={e => set(field, e.target.value)}
+                />
               </label>
-            </div>
-          )}
+            );
+          })}
         </div>
       </section>
 

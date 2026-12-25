@@ -38,6 +38,15 @@ export const SEGMENT_LABELS: Record<PlanSegment, string> = {
   late: 'Late rounds',
 };
 
+/** The rounds a segment covers — "Rd 1", "Rds 5–8" — or null when it has none. */
+export function segmentRoundsLabel(segment: PlanSegment, totalRounds: number): string | null {
+  const rounds = Array.from({ length: Math.max(1, totalRounds) }, (_, i) => i + 1)
+    .filter(n => planSegmentForRound(n, totalRounds) === segment);
+  if (rounds.length === 0) return null;
+  const [first, last] = [rounds[0], rounds[rounds.length - 1]];
+  return first === last ? `Rd ${first}` : `Rds ${first}–${last}`;
+}
+
 /** The game plan text for a round, or null when the plan has nothing to say. */
 export function planTextForRound(
   plan: GamePlan | undefined,

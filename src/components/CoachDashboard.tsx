@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { PACE_COLORS, paceTier, tint } from '../utils/designTokens';
 import { useAuth } from '../context/AuthContext';
 import { format, parseISO } from 'date-fns';
-import { getDaysUntilFight, getCampProgress } from '../utils/campGenerator';
+import { campWeekCount, getDaysUntilFight, getCampProgress } from '../utils/campGenerator';
 import { isCoachPro } from '../utils/subscription';
 import { toDisplayWeight, formatWeight } from '../utils/units';
 import {
@@ -510,7 +510,7 @@ export default function CoachDashboard({ mode = 'overview', onNavigate }: Props)
     const currentW = latestWeight ? latestWeight.weight : activeCamp.currentWeight;
 
     const weeklyStats: Record<number, { week: number; sessions: number; sparRounds: number }> = {};
-    for (let i = 1; i <= activeCamp.campWeeks; i++) {
+    for (let i = 1; i <= campWeekCount(activeCamp); i++) {
       weeklyStats[i] = { week: i, sessions: 0, sparRounds: 0 };
     }
     campWorkouts.forEach(l => { if (weeklyStats[l.weekNumber]) weeklyStats[l.weekNumber].sessions++; });
@@ -802,6 +802,7 @@ export default function CoachDashboard({ mode = 'overview', onNavigate }: Props)
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               className="input pl-9"
+              aria-label="Search fighters"
               placeholder="Search fighters..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}

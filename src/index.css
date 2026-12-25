@@ -300,6 +300,21 @@
     scrollbar-width: none;
   }
 
+  /* Grows a small control's touch area to ~44px without changing how it looks.
+     For text links and chips that sit in a compact row; anything inside a
+     scroller needs real height instead, since the overflow would be clipped. */
+  .tap-target {
+    position: relative;
+  }
+
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    inset: 50% 0;
+    min-height: 44px;
+    transform: translateY(-50%);
+  }
+
   .safe-area-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
@@ -330,10 +345,10 @@
 }
 
 @keyframes celebrationSlide {
-  0%   { opacity: 0; transform: translateY(-20px); }
+  0%   { opacity: 0; transform: translateY(20px); }
   10%  { opacity: 1; transform: translateY(0); }
   90%  { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(-10px); }
+  100% { opacity: 0; transform: translateY(10px); }
 }
 
 .celebration-slide {

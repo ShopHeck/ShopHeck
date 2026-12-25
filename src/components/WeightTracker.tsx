@@ -430,7 +430,7 @@ export default function WeightTracker() {
                   <button
                     onClick={() => setDeleteConfirmId(entry.id)}
                     aria-label={`Delete weigh-in: ${formatWeight(entry.weight, unit)} on ${format(parseISO(entry.date), 'MMM d')}`}
-                    className="text-gray-450 hover:text-red-400 transition-colors -m-2 p-2"
+                    className="text-gray-450 hover:text-red-400 transition-colors -m-[15px] p-[15px]"
                   >
                     <Trash2 size={14} />
                   </button>

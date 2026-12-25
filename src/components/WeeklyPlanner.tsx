@@ -9,7 +9,7 @@ import type { SessionType } from '../types';
 import type { LogPrefill } from '../App';
 import { timerPrefillForSession, type TimerPrefill } from '../utils/timerSession';
 import DurationBadge from './shared/DurationBadge';
-import { SESSION_COLORS, SESSION_LABELS } from '../utils/sessionVisuals';
+import { SESSION_COLORS, SESSION_LABELS, restCopy } from '../utils/sessionVisuals';
 import { PHASE_COLORS, tint } from '../utils/designTokens';
 
 /**
@@ -139,8 +139,8 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
             )}
           </div>
           <button
-            onClick={() => setSelectedWeek(w => Math.min(activeCamp.campWeeks, w + 1))}
-            disabled={selectedWeek >= activeCamp.campWeeks}
+            onClick={() => setSelectedWeek(w => Math.min(trainingSchedule.length, w + 1))}
+            disabled={selectedWeek >= trainingSchedule.length}
             aria-label="Next week"
             className="p-2 text-gray-400 hover:text-white disabled:opacity-30 transition-colors"
           >
@@ -227,6 +227,12 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
             return (
               <button
                 key={idx}
+                aria-pressed={isSelected}
+                aria-label={`${format(dayDate, 'EEEE, MMMM d')}${isToday ? ', today' : ''} — ${
+                  dayData?.marker === 'fight-day' ? 'fight day' :
+                  daySessions.length === 0 ? 'rest day' :
+                  `${daySessions.filter(k => completedSessions[k]).length} of ${daySessions.length} sessions done`
+                }`}
                 onClick={() => { triggerHaptic(HAPTIC.tick); setSelectedDay(isSelected ? null : idx); }}
                 className={`flex flex-col items-center gap-1 py-2.5 rounded-xl border-2 transition-all ${
                   isSelected
@@ -249,6 +255,7 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
                   {format(dayDate, 'd')}
                 </span>
                 <div className={`w-2 h-2 rounded-full ${
+                  dayData?.marker === 'fight-day' ? 'bg-accent-flame' :
                   allDone ? 'bg-green-500' :
                   someDone ? 'bg-brand-600' :
                   daySessions.length > 0 ? (isSelected ? 'bg-brand-400' : 'bg-dark-300') :
@@ -269,11 +276,11 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-base font-bold text-white">{FULL_DAY_LABELS[selectedDay]}</h3>
             <div className="flex items-center gap-2">
-              {isRest && <span className="badge bg-green-900/40 text-green-400">Rest Day</span>}
+              {isRest && !selectedDayData.marker && <span className="badge bg-green-900/40 text-green-400">Rest Day</span>}
               {!selectedDayData.isRestDay && (
                 <button
                   onClick={() => toggleDayRest(selectedDay)}
-                  className="text-[11px] text-gray-400 hover:text-gray-300 transition-colors"
+                  className="text-xs font-medium text-gray-400 hover:text-gray-300 transition-colors min-h-[44px] px-3 -mr-3"
                 >
                   {isRestOverride ? 'Restore training' : 'Mark as rest'}
                 </button>
@@ -283,10 +290,10 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
 
           {isRest ? (
             <div className="card text-center py-8">
-              <div className="text-4xl mb-3">🛌</div>
-              <p className="font-semibold text-white">{isRestOverride ? 'Rest Day (Override)' : 'Full Rest Day'}</p>
+              <div className="text-4xl mb-3" aria-hidden="true">{restCopy(selectedDayData.marker).emoji}</div>
+              <p className="font-semibold text-white">{isRestOverride ? 'Marked as rest' : restCopy(selectedDayData.marker).title}</p>
               <p className="text-sm text-gray-400 mt-2 max-w-xs mx-auto">
-                Recovery is part of training. Sleep 8+ hours, hydrate, and eat well.
+                {restCopy(selectedDayData.marker).body}
               </p>
             </div>
           ) : (
@@ -312,11 +319,11 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
                       borderColor: style.borderColor,
                     }}
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-4">
                       {/* Completion toggle */}
                       <button
                         onClick={() => toggleDone(selectedDay, i)}
-                        className="flex-shrink-0 mt-0.5 transition-transform active:scale-90"
+                        className="flex-shrink-0 w-11 h-11 -m-[11px] flex items-center justify-center transition-transform active:scale-90"
                         aria-label={isDone ? 'Mark incomplete' : 'Mark complete'}
                       >
                         {isDone
@@ -417,16 +424,18 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
               ).length;
 
               return (
-                <div
+                <button
                   key={day.dayOfWeek}
-                  className="flex items-center gap-3 cursor-pointer"
+                  className="w-full min-h-[36px] text-left flex items-center gap-3"
                   onClick={() => setSelectedDay(day.dayOfWeek)}
                 >
                   <span className={`text-xs w-8 font-medium ${day.dayOfWeek === todayDayOfWeek && selectedWeek === currentWeekNum ? 'text-brand-400' : 'text-gray-400'}`}>
                     {DAY_LABELS[day.dayOfWeek]}
                   </span>
                   {day.isRestDay ? (
-                    <span className="text-xs text-gray-450 italic">Rest Day</span>
+                    <span className={`text-xs ${day.marker === 'fight-day' ? 'font-bold text-accent-flame' : 'text-gray-450 italic'}`}>
+                      {day.marker === 'fight-day' ? 'Fight Day' : 'Rest Day'}
+                    </span>
                   ) : (
                     <div className="flex gap-1.5 flex-wrap flex-1">
                       {/* The canonical <DurationBadge> case (§3.5): solid
@@ -453,7 +462,7 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
                       {doneCount}/{daySessions.length}
                     </span>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>

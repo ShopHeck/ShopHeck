@@ -29,7 +29,7 @@ you need; each block documents what it turns on.
 | Command | What it does |
 |---|---|
 | `npm run quality` | The gate CI runs. Nothing merges red. |
-| `npm test` | Vitest, 288 tests |
+| `npm test` | Vitest |
 | `npm run cap:ios` | Build, sync, open Xcode |
 | `npm run share-cards` | Render every share-card variant to PNG for a look |
 | `npm run screenshots` | Regenerate all 14 App Store captures |

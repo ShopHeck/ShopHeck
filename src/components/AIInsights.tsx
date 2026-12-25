@@ -45,7 +45,10 @@ function buildPrompt(state: ReturnType<typeof useApp>['state']): string {
     .slice(0, 12);
 
   // Shared definition — see utils/adherence.ts.
-  const campScore = scheduleAdherence(completedSessions, activeCamp.id, trainingSchedule);
+  const campScore = scheduleAdherence(completedSessions, activeCamp.id, trainingSchedule, {
+    asOf: new Date(),
+    since: activeCamp.createdAt,
+  });
   const totalDone = campScore.done;
   const totalPlan = campScore.planned;
   const adherencePct = campScore.pct ?? 0;
@@ -69,11 +72,11 @@ function buildPrompt(state: ReturnType<typeof useApp>['state']): string {
 - Fight: ${activeCamp.fightDate ? `${format(parseISO(activeCamp.fightDate), 'MMM d, yyyy')} (${daysOut} days out)` : 'no fight scheduled (off-season block)'}${activeCamp.opponent ? ` vs ${activeCamp.opponent}` : ''}
 - Format: ${activeCamp.rounds}R × ${activeCamp.roundDuration}min
 - Weight: ${formatWeight(currentWeight, unit)} → ${formatWeight(activeCamp.targetWeight, unit)} target (${formatWeightDelta(currentWeight - activeCamp.targetWeight, unit)} to cut)
-- Progress: Week ${currentWeekNum}/${activeCamp.campWeeks} · ${progress}%${currentWeek ? ` · ${currentWeek.phase} (${currentWeek.intensity})` : ''}
+- Progress: Week ${currentWeekNum}/${trainingSchedule.length} · ${progress}%${currentWeek ? ` · ${currentWeek.phase} (${currentWeek.intensity})` : ''}
 
 ## Camp Totals
 - ${campWorkouts.length} sessions · ${Math.round(totalMinutes / 60)}h training · ${totalSparRounds} sparring rds · Avg RPE ${avgRpe}
-- Schedule adherence: ${adherencePct}% (${totalDone}/${totalPlan} planned sessions)
+- Schedule adherence: ${adherencePct}% (${totalDone}/${totalPlan} sessions due so far)
 
 ## Last 14 Days
 ${recentLogs.length > 0

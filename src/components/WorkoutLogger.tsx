@@ -26,6 +26,12 @@ const TAB_CONFIG = [
   { id: 'conditioning', label: 'Tests',    Icon: Activity  },
 ];
 
+/** A whole number within range, or null. */
+function wholeNumber(raw: string, min: number, max: number): number | null {
+  const n = Number(raw);
+  return raw.trim() !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
 interface Props {
   prefill?: LogPrefill | null;
   onPrefillConsumed?: () => void;
@@ -117,6 +123,12 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
     conditioning: campCond.length,
   };
 
+  // The inputs' own min/max only constrain the spinner, and a blank field parses
+  // to NaN — which was saved, and turned every total it fed into NaN.
+  const duration = wholeNumber(wDuration, 1, 300);
+  const rounds = wholeNumber(sRounds, 1, 30);
+  const roundDur = wholeNumber(sRoundDur, 1, 10);
+  const condValue = parseFloat(cValue);
   const kcal = parseSessionKcal(wKcal);
   const kcalEstimate = estimateActiveKcal({
     sessionType: wType,
@@ -128,7 +140,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
   function logWorkout() {
     // Logs are records of completed training — future dates would inflate
     // weekly volume and streaks with sessions that haven't happened.
-    if (!wTitle.trim() || isFutureISODate(wDate) || kcal === 'invalid') return;
+    if (!wTitle.trim() || !wDate || isFutureISODate(wDate) || kcal === 'invalid' || duration === null) return;
     const payload: Omit<WorkoutLog, 'id' | 'createdAt'> = {
       campId: camp.id,
       date: wDate,
@@ -138,7 +150,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
       dayLabel: format(parseISO(wDate), 'EEEE'),
       sessionType: wType,
       title: wTitle.trim(),
-      duration: parseInt(wDuration),
+      duration,
       rpe: parseInt(wRpe),
       notes: wNotes,
       completed: true,
@@ -155,20 +167,23 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
 
   /** Closing always drops the session link — see `wSessionKey`. */
   function closeWorkoutModal() {
+    // A prefilled title belongs to the session it came from; left behind, it
+    // named the next ad-hoc log after a session the fighter had backed out of.
+    if (wSessionKey) { setWTitle(''); setWDuration('60'); }
     setWSessionKey(null);
     setShowModal(false);
   }
 
   function logSparring() {
-    if (isFutureISODate(sDate)) return;
+    if (!sDate || isFutureISODate(sDate) || rounds === null || roundDur === null) return;
     dispatch({
       type: 'LOG_SPARRING',
       payload: {
         campId: camp.id,
         date: sDate,
         weekNumber: getWeekNumberForDate(camp, parseISO(sDate)),
-        rounds: parseInt(sRounds),
-        roundDuration: parseInt(sRoundDur),
+        rounds,
+        roundDuration: roundDur,
         partnerName: sPartner.trim(),
         partnerLevel: sPartnerLevel,
         focus: sFocus.trim(),
@@ -180,7 +195,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
   }
 
   function logCondTest() {
-    if (!cValue || isFutureISODate(cDate)) return;
+    if (!Number.isFinite(condValue) || !cDate || isFutureISODate(cDate)) return;
     dispatch({
       type: 'LOG_CONDITIONING',
       payload: {
@@ -188,7 +203,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
         date: cDate,
         weekNumber: getWeekNumberForDate(camp, parseISO(cDate)),
         testType: cType,
-        value: parseFloat(cValue),
+        value: condValue,
         unit: cUnit,
         notes: cNotes,
       },
@@ -251,12 +266,12 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                       <div className="flex items-center flex-shrink-0">
                         <button onClick={() => setShareLog(log)}
                           aria-label={`Share workout: ${log.title}`}
-                          className="text-gray-450 hover:text-brand-400 transition-colors -m-2 p-2">
+                          className="text-gray-450 hover:text-brand-400 transition-colors -m-[15px] p-[15px]">
                           <Share2 size={14} />
                         </button>
                         <button onClick={() => setDeleteConfirmId(log.id)}
                           aria-label={`Delete workout: ${log.title}`}
-                          className="text-gray-450 hover:text-red-400 transition-colors -m-2 p-2 ml-2">
+                          className="text-gray-450 hover:text-red-400 transition-colors -m-[15px] p-[15px] ml-4">
                           <Trash2 size={14} />
                         </button>
                       </div>
@@ -308,7 +323,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                   </div>
                   <button onClick={() => setDeleteSparConfirmId(log.id)}
                     aria-label={`Delete sparring session${log.partnerName && log.partnerName !== 'Unknown' ? ` with ${log.partnerName}` : ''}`}
-                    className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-2 p-2">
+                    className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-[15px] p-[15px]">
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -346,7 +361,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
                     </div>
                     <button onClick={() => setDeleteCondConfirmId(test.id)}
                       aria-label={`Delete ${test.testType} test result`}
-                      className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-2 p-2">
+                      className="text-gray-450 hover:text-red-400 transition-colors flex-shrink-0 -m-[15px] p-[15px]">
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -360,7 +375,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
       {/* Log Workout Modal */}
       {showModal && (
         <Modal title="Log Workout" onClose={closeWorkoutModal} footer={
-          <button onClick={logWorkout} disabled={!wTitle.trim() || kcal === 'invalid'} className="btn-primary w-full disabled:opacity-50">Save Workout</button>
+          <button onClick={logWorkout} disabled={!wTitle.trim() || !wDate || kcal === 'invalid' || duration === null} className="btn-primary w-full disabled:opacity-50">Save Workout</button>
         }>
           <div className="space-y-4">
             <div>
@@ -435,7 +450,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
       {/* Log Sparring Modal */}
       {showSparModal && (
         <Modal title="Log Sparring" onClose={() => setShowSparModal(false)} footer={
-          <button onClick={logSparring} className="btn-primary w-full">Save Sparring</button>
+          <button onClick={logSparring} disabled={!sDate || rounds === null || roundDur === null} className="btn-primary w-full disabled:opacity-50">Save Sparring</button>
         }>
           <div className="space-y-4">
             <div>
@@ -512,7 +527,7 @@ export default function WorkoutLogger({ prefill, onPrefillConsumed }: Props) {
       {/* Log Conditioning Test Modal */}
       {showCondModal && (
         <Modal title="Log Conditioning Test" onClose={() => setShowCondModal(false)} footer={
-          <button onClick={logCondTest} disabled={!cValue} className="btn-primary w-full disabled:opacity-50">Save Test Result</button>
+          <button onClick={logCondTest} disabled={!Number.isFinite(condValue) || !cDate} className="btn-primary w-full disabled:opacity-50">Save Test Result</button>
         }>
           <div className="space-y-4">
             <div>

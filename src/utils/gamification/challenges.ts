@@ -1,4 +1,5 @@
-import type { AppState, ChallengeMetric, WeeklyChallenge } from '../../types';
+import type { AppState, ChallengeMetric, TrainingWeek, WeeklyChallenge } from '../../types';
+import { sparringSessionDates } from '../sparringSessions';
 
 interface ChallengeTemplate {
   id: string;
@@ -18,6 +19,26 @@ export const CHALLENGE_TEMPLATES: ChallengeTemplate[] = [
   { id: 'minutes_300', title: 'Train 300 minutes this week',   metric: 'workout_minutes',   target: 300, xpReward: 70 },
   { id: 'high_rpe_3',  title: 'Log 3 sessions at RPE 8+',      metric: 'high_rpe_sessions', target: 3,   xpReward: 80 },
 ];
+
+/**
+ * Swapped in for a taper or deload week, where the usual pool would pay a
+ * fighter XP for doing exactly what the plan tells them not to.
+ */
+const LIGHT_WEEK_TEMPLATES: ChallengeTemplate[] = [
+  { id: 'workouts_2',  title: 'Log 2 workouts this week',    metric: 'workouts',        target: 2,   xpReward: 30 },
+  { id: 'workouts_3',  title: 'Log 3 workouts this week',    metric: 'workouts',        target: 3,   xpReward: 50 },
+  { id: 'minutes_90',  title: 'Train 90 minutes this week',  metric: 'workout_minutes', target: 90,  xpReward: 40 },
+];
+
+/** Challenges the fighter's own plan for the week leaves room for. */
+function poolForWeek(week: TrainingWeek | undefined): ChallengeTemplate[] {
+  if (!week) return CHALLENGE_TEMPLATES;
+  if (week.phase === 'Taper' || week.phase === 'Active Recovery') return LIGHT_WEEK_TEMPLATES;
+  const sparring = week.days.reduce(
+    (n, day) => n + (day.isRestDay ? 0 : day.sessions.filter(s => s.type === 'sparring').length), 0,
+  );
+  return CHALLENGE_TEMPLATES.filter(t => t.metric !== 'sparring_sessions' || t.target <= sparring);
+}
 
 /** Returns the YYYY-MM-DD of the Monday (local) for the week containing d. */
 export function getWeekKey(d: Date): string {
@@ -53,8 +74,8 @@ function hash(s: string): number {
   return h;
 }
 
-function pickThree(seed: string): ChallengeTemplate[] {
-  const pool = [...CHALLENGE_TEMPLATES];
+function pickThree(seed: string, templates: ChallengeTemplate[]): ChallengeTemplate[] {
+  const pool = [...templates];
   const picked: ChallengeTemplate[] = [];
   let h = hash(seed);
   while (picked.length < 3 && pool.length > 0) {
@@ -73,12 +94,13 @@ function pickThree(seed: string): ChallengeTemplate[] {
 export function rotateChallenges(
   currentWeekKey: string,
   prevChallenges: WeeklyChallenge[],
-  seedSuffix: string
+  seedSuffix: string,
+  week?: TrainingWeek,
 ): WeeklyChallenge[] {
   const hasCurrent = prevChallenges.some(c => c.weekKey === currentWeekKey);
   if (hasCurrent) return prevChallenges;
 
-  const picked = pickThree(currentWeekKey + ':' + seedSuffix);
+  const picked = pickThree(currentWeekKey + ':' + seedSuffix, poolForWeek(week));
   const fresh: WeeklyChallenge[] = picked.map(t => ({
     id: `${currentWeekKey}-${t.id}`,
     weekKey: currentWeekKey,
@@ -116,7 +138,7 @@ export function recomputeChallengeProgress(
   };
 
   const weekWorkouts = state.workoutLogs.filter(l => inWeek(l.date));
-  const weekSparring = state.sparringLogs.filter(l => inWeek(l.date));
+  const weekSparring = sparringSessionDates(weekWorkouts, state.sparringLogs.filter(l => inWeek(l.date)));
   const weekMep = weekWorkouts.reduce((sum, l) => sum + (l.mep ?? 0), 0);
   const weekMinutes = weekWorkouts.reduce((sum, l) => sum + l.duration, 0);
   const highRpeCount = weekWorkouts.filter(l => l.rpe >= 8).length;
