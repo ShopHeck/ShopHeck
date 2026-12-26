@@ -36,7 +36,7 @@
 # Baseline security headers. These are safe for a standalone SPA and add no
 # runtime cost. A Content-Security-Policy is intentionally NOT set here: it must
 # be validated against the live third-party endpoints (Supabase, Anthropic,
-# Fitbit, Sentry, AdSense) before enabling, or it will break those integrations.
+# Sentry, AdSense) before enabling, or it will break those integrations.
 [[headers]]
   for = "/*"
   [headers.values]

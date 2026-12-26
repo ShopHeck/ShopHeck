@@ -47,7 +47,7 @@ createRoot(document.getElementById('root')!).render(
             /* Hard-coded rather than tokenised on purpose: this is the crash
                fallback, and it has to render even if the stylesheet carrying
                the custom properties is the thing that failed to load. */
-            style={{ background: '#FF5E1A', color: '#fff', border: 'none', borderRadius: '0.75rem', padding: '0.75rem 1.5rem', fontWeight: 600, fontSize: '1rem' }}
+            style={{ background: '#CC400C', color: '#fff', border: 'none', borderRadius: '0.75rem', padding: '0.75rem 1.5rem', fontWeight: 600, fontSize: '1rem' }}
           >
             Reload
           </button>

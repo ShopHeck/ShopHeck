@@ -298,7 +298,7 @@ export default function LibraryCard({ item, expanded, onToggle, onAddToSession, 
           <div className="flex gap-2">
             <button
               onClick={onAddToSession}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-500 text-white transition-all active:scale-95"
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition-all active:scale-95"
             >
               <Plus size={14} /> Add to session
             </button>

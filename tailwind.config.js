@@ -32,9 +32,15 @@ export default {
           450: '#8c94a1',
         },
 
-        // Flame ramp. 500/600 are the spec's --accent-flame and its pressed
-        // state; the rest are tints and shades of it, so a `brand-*` utility
-        // anywhere in the app is on-palette by construction.
+        // Flame ramp. 500 is the spec's --accent-flame; the rest are tints and
+        // shades of it, so a `brand-*` utility anywhere in the app is
+        // on-palette by construction.
+        //
+        // 500 is for text, icons, borders and bars on the dark surfaces. It
+        // must not sit behind white text: that is only 3.06:1, under the WCAG
+        // AA floor of 4.5:1. Solid fills that carry a label use 600 (4.88:1),
+        // and darken to 700 (5.72:1) on hover. tests/brandContrast.test.ts
+        // holds both halves of that rule.
         brand: {
           50: '#FFF3EC',
           100: '#FFE1D1',
@@ -42,7 +48,7 @@ export default {
           300: '#FFA070',
           400: '#FF7F42',
           500: channel('--accent-flame-rgb'),
-          600: '#E64B0F',
+          600: '#CC400C',
           700: '#B93A0B',
           800: '#8A2B08',
           900: '#5C1D06',

@@ -33,7 +33,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Same Xcode selection as ios.yml, so this compiles with the toolchain
       # the release build will use.
@@ -44,10 +44,10 @@ jobs:
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
 
-      - name: Setup Node 20
-        uses: actions/setup-node@v4
+      - name: Setup Node 24
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install JS dependencies
@@ -65,13 +65,22 @@ jobs:
       - name: Setup Ruby & Bundler
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.2'
+          ruby-version: '3.4'
           bundler-cache: true
           working-directory: ios
 
       - name: Install CocoaPods
         run: pod install
         working-directory: ios/App
+
+      # Loads the Fastfile under this Ruby without running a lane, so a gem or
+      # Ruby upgrade that breaks Fastlane fails here instead of after merge,
+      # where it would block TestFlight. Needs no secrets.
+      - name: Check Fastlane loads
+        run: bundle exec fastlane lanes
+        working-directory: ios
+        env:
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
 
       # Release, because that is the configuration that ships. -quiet prints
       # only warnings and errors, so a failure is readable in the log.
