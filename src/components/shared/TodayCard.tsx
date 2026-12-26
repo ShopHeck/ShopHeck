@@ -186,7 +186,7 @@ export default function TodayCard({
                       {prefill ? `Start ${prefill.label.toLowerCase().replace(/ · fight format$/, '')}` : 'Open timer'}
                     </span>
                     {prefill && (
-                      <span className="text-xs font-semibold opacity-80 flex-shrink-0">
+                      <span className="text-xs font-semibold flex-shrink-0">
                         {prefill.rounds}×{Math.round(prefill.workSec / 60)}min
                       </span>
                     )}

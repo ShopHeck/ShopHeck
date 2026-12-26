@@ -251,7 +251,7 @@ export default function WeeklyPlanner({ onLogSession, onStartTimer }: Props) {
                 </span>
                 <span className={`text-[10px] leading-none ${
                   isSelected ? (isOffSeason ? 'text-teal-500' : 'text-brand-500') :
-                  isToday ? (isOffSeason ? 'text-teal-600' : 'text-brand-600') : 'text-gray-450'
+                  isToday ? (isOffSeason ? 'text-teal-600' : 'text-brand-500') : 'text-gray-450'
                 }`}>
                   {format(dayDate, 'd')}
                 </span>

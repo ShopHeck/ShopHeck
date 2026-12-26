@@ -142,7 +142,7 @@ function renderInsights(text: string) {
     if (line.startsWith('- ')) {
       return (
         <div key={i} className="flex gap-2 py-0.5">
-          <span className="text-brand-600 mt-1 flex-shrink-0">•</span>
+          <span className="text-brand-500 mt-1 flex-shrink-0">•</span>
           <span className="text-gray-300 text-sm leading-relaxed">{rendered.slice(1)}</span>
         </div>
       );

@@ -520,7 +520,7 @@ export default function Settings({ onNewCamp }: Props) {
                 className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 ${
                   hr.connected
                     ? 'bg-dark-600 text-gray-400 hover:text-white'
-                    : 'bg-brand-600 hover:bg-brand-500 text-white'
+                    : 'bg-brand-600 hover:bg-brand-700 text-white'
                 }`}
               >
                 {hr.connecting ? '…' : hr.connected ? 'Disconnect' : 'Connect'}

@@ -117,7 +117,7 @@ export default function GymDisplay({
               ? 'bg-green-600 hover:bg-green-500'
               : isRunning
               ? 'bg-gray-900 border-2 border-brand-600'
-              : 'bg-brand-600 hover:bg-brand-500'
+              : 'bg-brand-600 hover:bg-brand-700'
           }`}
         >
           {isRunning ? <Pause size={36} /> : <Play size={36} className="translate-x-1" />}
